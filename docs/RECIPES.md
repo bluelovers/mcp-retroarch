@@ -206,7 +206,7 @@ press → ~100 ms hold → release in one call.
 
 - **Save to a specific slot in one call.** NCI has no `SAVE_STATE_SLOT N` command — only the slot-pointer + save-current dance shown in recipe #7.
 
-- **Discover where screenshots land.** `screenshot_directory` isn't in the NCI's `GET_CONFIG_PARAM` allowlist. Check via RetroArch's GUI.
+- **Discover where screenshots land.** `screenshot_directory` isn't in the NCI's `GET_CONFIG_PARAM` allowlist. Fallback: `retroarch_get_config` with `name=screenshot_directory` derives candidate paths from the install-root sibling convention (parent of `system_directory` / `savefile_directory` / etc. + `/screenshots`); for the definitive value, check via RetroArch's GUI.
 
 ---
 
