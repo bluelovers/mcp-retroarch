@@ -104,7 +104,7 @@ TOOLS: list[types.Tool] = [
         name="retroarch_get_config",
         description=(
             "PURPOSE: Read a single RetroArch configuration parameter by name via the NCI GET_CONFIG_PARAM command. "
-            "USAGE: Discover RetroArch's filesystem paths and selected settings without parsing retroarch.cfg yourself. For run-state (playing/paused, loaded ROM) use retroarch_get_status instead — this tool only reads static config. RetroArch whitelists which params are exposed; non-whitelisted names error even if they exist in retroarch.cfg. `screenshot_directory` is NOT exposed — see retroarch_screenshot. "
+            "USAGE: Discover RetroArch's filesystem paths and selected settings without parsing retroarch.cfg yourself. For run-state (playing/paused, loaded ROM) use retroarch_get_status instead — this tool only reads static config. RetroArch whitelists which params are exposed; non-whitelisted names error even if they exist in retroarch.cfg. EXCEPTION: `screenshot_directory` is absent from the whitelist — this tool special-cases that name: it tries the NCI first, then falls back to deriving candidate paths from RetroArch's install-root sibling convention (the install root — parent of system_directory / savefile_directory / savestate_directory / log_dir — plus '/screenshots'), so usable candidate paths are returned even when the NCI can't answer. "
             f"BEHAVIOR: No side effects — pure read. {NCI_TRANSPORT_NOTE} Errors if the param isn't in RetroArch's NCI whitelist, the value contains characters that break the line-based reply parser (rare — embedded newlines or null bytes), or the UDP query times out. "
             "RETURNS: 'NAME = VALUE' where VALUE is the raw string as stored in retroarch.cfg (paths unquoted, booleans as 'true'/'false', integers as decimal)."
         ),
@@ -121,7 +121,7 @@ TOOLS: list[types.Tool] = [
                         "User-data keys: `netplay_nickname`. "
                         "Toggle keys (return 'true' / 'false'): `video_fullscreen`, `video_vsync`, `audio_mute_enable`. "
                         "The full whitelist varies per RetroArch build; if a key returns an error rather than a value, it's not exposed via the NCI on this build. "
-                        "Notable exclusions: `screenshot_directory` is intentionally NOT exposed by RetroArch (see retroarch_screenshot for the workaround). Also no key for the currently-selected savestate slot — track that client-side via retroarch_state_slot_plus/minus."
+                        "Notable exclusion: `screenshot_directory` is absent from RetroArch's NCI whitelist — this tool special-cases that name and falls back to deriving candidate paths (install-root sibling convention: parent of system_directory etc. + '/screenshots'). Also no key for the currently-selected savestate slot — track that client-side via retroarch_state_slot_plus/minus."
                     ),
                 },
             },
@@ -316,7 +316,7 @@ TOOLS: list[types.Tool] = [
         name="retroarch_screenshot",
         description=(
             "PURPOSE: Capture a PNG screenshot of the current emulator display and save it to RetroArch's configured screenshot directory. "
-            "USAGE: Use to capture visible game state for inspection, sequence documentation, or to verify that a fire-and-forget control command (pause / reset / load_state / write) had a visible effect. To capture a specific game state, pause / advance frames / load state first to get the frame you want, then call this. IMPORTANT: unlike most screenshot tools, this one DOES NOT take a path argument — RetroArch saves to its own configured `screenshot_directory`, which the NCI does not expose (it is NOT readable via retroarch_get_config). To find the file, check RetroArch's settings UI (Settings → Directory → Screenshots) or look at where screenshots normally land for your install. "
+            "USAGE: Use to capture visible game state for inspection, sequence documentation, or to verify that a fire-and-forget control command (pause / reset / load_state / write) had a visible effect. To capture a specific game state, pause / advance frames / load state first to get the frame you want, then call this. IMPORTANT: unlike most screenshot tools, this one DOES NOT take a path argument — RetroArch saves to its own configured `screenshot_directory`, which the NCI does not expose directly — `retroarch_get_config` with name=`screenshot_directory` falls back to deriving candidate paths (install-root sibling convention: parent of system_directory etc. + '/screenshots'). To find the exact file, check RetroArch's settings UI (Settings → Directory → Screenshots) or look at where screenshots normally land for your install. "
             f"BEHAVIOR: Writes a new timestamped PNG to RetroArch's screenshot directory — no existing files are overwritten (RetroArch generates a fresh filename per shot). {FIRE_AND_FORGET_NOTE} The returned message confirms only that the SCREENSHOT command was sent, not that the file was actually written (disk full, permission denied, etc. would fail silently from the tool's perspective). {NCI_TRANSPORT_NOTE} "
             "RETURNS: Single line 'Screenshot saved to RetroArch's configured screenshot directory' (UDP-send confirmation only)."
         ),
@@ -596,6 +596,63 @@ def _ok(text: str) -> list[types.TextContent]:
     return [types.TextContent(type="text", text=text)]
 
 
+def _screenshot_candidate_from(anchor: str) -> str | None:
+    """RetroArch keeps its per-install folders (system/, saves/, states/,
+    logs/) as siblings directly under the install root, and screenshots is
+    conventionally the same kind of sibling — so the install root is the
+    parent of any of those, and the screenshot directory is the root plus a
+    'screenshots' subdirectory (e.g. 'D:/.../RetroArch-Win64/screenshots').
+    Returns None when the anchor has no parent directory.
+    """
+    sep = "\\" if "\\" in anchor else "/"
+    stripped = anchor.rstrip("/\\")
+    idx = stripped.rfind(sep)
+    if idx <= 0:
+        return None
+    return f"{stripped[:idx]}{sep}screenshots"
+
+
+async def _screenshot_directory_reply(ra: RetroArchClient) -> str:
+    """screenshot_directory is deliberately absent from RetroArch's NCI
+    whitelist — the NCI answers 'unsupported' rather than timing out — so
+    the NCI read is attempted first (some builds may expose it) and, failing
+    that, candidate paths are derived from the install-root sibling
+    convention via the NCI-exposed path keys, without opening the GUI.
+    """
+    try:
+        value = await ra.get_config_param("screenshot_directory")
+    except (ValueError, TimeoutError, OSError):
+        value = "unsupported"
+    if value != "unsupported":
+        return f"screenshot_directory = {value}"
+
+    candidates: list[str] = []
+    for anchor in ("system_directory", "savefile_directory", "savestate_directory", "log_dir"):
+        try:
+            value = await ra.get_config_param(anchor)
+        except (ValueError, TimeoutError, OSError):
+            continue
+        if value == "unsupported":
+            continue
+        candidate = _screenshot_candidate_from(value)
+        if candidate is not None and candidate not in candidates:
+            candidates.append(candidate)
+
+    if not candidates:
+        return (
+            "screenshot_directory is not exposed by the NCI whitelist and no "
+            "derivable path anchor (system_directory / savefile_directory / "
+            "savestate_directory / log_dir) is available — check RetroArch's "
+            "GUI (Settings → Directory → Screenshots)."
+        )
+    lines = "\n".join(f"  {c}" for c in candidates)
+    return (
+        "screenshot_directory is not exposed by the NCI whitelist — derived "
+        "candidate path(s) from the install-root sibling convention "
+        f"(not NCI-confirmed; check the GUI for the definitive value):\n{lines}"
+    )
+
+
 def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient) -> None:
     @server.list_tools()
     async def list_tools() -> list[types.Tool]:
@@ -622,6 +679,8 @@ def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient) -> 
                 )
 
             case "retroarch_get_config":
+                if p["name"] == "screenshot_directory":
+                    return _ok(await _screenshot_directory_reply(ra))
                 v = await ra.get_config_param(p["name"])
                 return _ok(f"{p['name']} = {v}")
 
