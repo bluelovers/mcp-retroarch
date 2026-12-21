@@ -50,6 +50,20 @@ network_remote_base_port = "55400"
 network_remote_enable_user_p1 = "true"
 ```
 
+### Disable auto-pause on focus loss (required for input tools)
+
+RetroArch pauses the game when the window loses focus by default, so gamepad
+input sent while unfocused is applied to a paused game and has no effect.
+Disable both auto-pause options in `retroarch.cfg`:
+
+```cfg
+# Keep the game running when the RetroArch window loses focus
+pause_nonactive = "false"
+
+# Keep the game running when a player disconnects
+pause_on_disconnect = "false"
+```
+
 ## Client configuration
 
 ### Claude Desktop
