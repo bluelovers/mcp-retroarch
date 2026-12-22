@@ -128,7 +128,7 @@ Add `"--no-sync"` after `"run"` to skip dependency sync checks on startup. On Wi
 | `RETROARCH_RETROPAD_BASE_PORT` | `55400` | Base port for Network Gamepad (`network_remote_base_port`); player N listens at base + N |
 | `RETROARCH_NATIVE_MCP_HOST` | `$RETROARCH_HOST` | Override host for the built-in MCP server (HTTP) only |
 | `RETROARCH_NATIVE_MCP_PORT` | `55357` | TCP port for the built-in MCP server (`mcp_server_port`) |
-| `RETROARCH_NATIVE_MCP_TOKEN` | (unset) | Bearer token for the built-in MCP server — RetroArch generates it on first start and keeps it in the OS keychain, never in `retroarch.cfg`; unset means the server answers HTTP 401 (`retroarch_probe` reports that channel as `open_unauthorized`) |
+| `RETROARCH_MCP_TOKEN` | (unset) | Bearer token for the built-in MCP server — RetroArch generates it on first start; unset means the server answers HTTP 401 (`retroarch_probe` reports that channel as `open_unauthorized`) |
 | `RETROARCH_SCREENSHOT_ID_CACHE_LIMIT` | `50` | Max screenshot capture IDs kept in the server's LRU cache (`retroarch_screenshot` → `retroarch_screenshot_result`) |
 
 ## Tools
@@ -194,7 +194,7 @@ RetroArch's nightly Windows builds ship a built-in MCP server (Settings > Networ
 | `retroarch_native_list_tools` | List the built-in MCP server's tool surface (names, descriptions, inputSchemas) |
 | `retroarch_native_call` | Invoke one built-in MCP server tool by name with an arguments object |
 
-Both require the bearer token via `RETROARCH_NATIVE_MCP_TOKEN` (see the environment variables table); without it the server answers HTTP 401.
+Both require the bearer token via `RETROARCH_MCP_TOKEN` (see the environment variables table); without it the server answers HTTP 401.
 
 See [`docs/RECIPES.md`](docs/RECIPES.md) for usage patterns.
 

@@ -11,9 +11,9 @@
 #   POST http://127.0.0.1:55357/mcp        (mcp_server_port)
 #     Content-Type: application/json
 #     Accept: application/json, text/event-stream
-#     Authorization: Bearer <token>         (generated on first start,
-#                                            kept in the OS keychain,
-#                                            never in retroarch.cfg)
+#     Authorization: Bearer <token>         (set via RETROARCH_MCP_TOKEN;
+#                                            RetroArch generates it on first
+#                                            start)
 #     MCP-Protocol-Version: 2026-07-28     (must match params._meta)
 #
 #   Bodies are JSON-RPC 2.0. The 2026-07-28 revision is stateless: every
@@ -30,7 +30,7 @@
 #
 # The server is off by default: Settings > Network > MCP Server
 # (mcp_server_enable / mcp_server_port / mcp_server_token). Supply the
-# keychain-held token to the client from wherever the deployment keeps it.
+# bearer token to the client via RETROARCH_MCP_TOKEN.
 #
 # Two contrasts with the sibling UDP clients are deliberate:
 #   * No serialization (unlike retroarch.py) — each HTTP POST is a
@@ -171,14 +171,16 @@ class NativeMCPClient:
                 raise NativeMCPHTTPError(
                     401,
                     "the built-in MCP server answered HTTP 401: the bearer token is missing "
-                    "or invalid — RetroArch generates it on first start and keeps it in the "
-                    "OS keychain (never in retroarch.cfg)",
+                    "or invalid — set RETROARCH_MCP_TOKEN to the token RetroArch generated "
+                    "on first start",
                 ) from None
             raise NativeMCPHTTPError(err.code, f"the built-in MCP server answered HTTP {err.code}: {err.reason}") from None
         except urllib.error.URLError as err:
             raise OSError(
                 f"cannot reach the built-in MCP server at {self.describe_target()} — "
-                "is RetroArch (nightly) running with the MCP server enabled?"
+                "install a RetroArch nightly build with MCP support, set "
+                "mcp_server_enable = true, and restart RetroArch so it generates the "
+                "bearer token; then set RETROARCH_MCP_TOKEN"
             ) from err
         response = _unwrap_jsonrpc(raw, content_type)
         if isinstance(response, dict) and "error" in response:

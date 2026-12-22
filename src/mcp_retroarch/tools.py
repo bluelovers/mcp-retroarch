@@ -36,7 +36,7 @@ SERVER_INSTRUCTIONS = (
     "(1) LATCHING — buttons and analog values persist until released or zeroed; "
     "(2) ONE DATAGRAM PER FRAME — at most one queued message is applied per frame per player "
     "(for frame-accurate scripting, pause and alternate one input call with retroarch_frame_advance).\n"
-    "• Built-in MCP server (HTTP 127.0.0.1:55357; nightly builds, `RETROARCH_NATIVE_MCP_TOKEN` from OS keychain): "
+    "• Built-in MCP server (HTTP 127.0.0.1:55357; nightly builds, `RETROARCH_MCP_TOKEN`): "
     "dynamic surface via retroarch_native_list_tools / retroarch_native_call.\n"
     "Memory spaces: `*_memory` uses the libretro core system memory map (preferred); `*_ram` uses the CHEEVOS "
     "(achievements) space (fallback on 'no memory map defined'). Addresses are not interchangeable across APIs or cores."
@@ -71,7 +71,7 @@ TOOLS: list[types.Tool] = [
         name="retroarch_probe",
         description=(
             "Concurrently probe NCI UDP, Network Gamepad UDP, and built-in MCP HTTP channels. "
-            "Statuses: `open`, `open_unauthorized` (HTTP 401 — missing/invalid RETROARCH_NATIVE_MCP_TOKEN), "
+            "Statuses: `open`, `open_unauthorized` (HTTP 401 — missing/invalid RETROARCH_MCP_TOKEN), "
             "`open_error` (other non-2xx HTTP), or `closed`. "
             "Side effect: zeroes the probed player's latched input."
         ),
@@ -436,7 +436,7 @@ TOOLS: list[types.Tool] = [
         name="retroarch_native_list_tools",
         description=(
             "List tools and inputSchemas on RetroArch's built-in MCP server (nightly builds). "
-            "Call before retroarch_native_call. Fails if disabled/unreachable or on HTTP 401 (RETROARCH_NATIVE_MCP_TOKEN missing/invalid)."
+            "Call before retroarch_native_call. Fails if disabled/unreachable or on HTTP 401 (RETROARCH_MCP_TOKEN missing/invalid)."
         ),
         inputSchema={"type": "object", "properties": {}},
     ),

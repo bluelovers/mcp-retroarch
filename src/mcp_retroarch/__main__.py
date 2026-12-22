@@ -17,11 +17,11 @@ async def _run() -> None:
     retropad_base_port = int(os.environ.get("RETROARCH_RETROPAD_BASE_PORT", "55400"))
     native_mcp_host = os.environ.get("RETROARCH_NATIVE_MCP_HOST", host)
     native_mcp_port = int(os.environ.get("RETROARCH_NATIVE_MCP_PORT", "55357"))
-    # RetroArch generates the bearer token on first start and keeps it in the
-    # OS keychain (never in retroarch.cfg), so the deployment has to supply it;
-    # without one the built-in server answers HTTP 401, which retroarch_probe
-    # reports as open_unauthorized rather than treating the channel as dead.
-    native_mcp_token = os.environ.get("RETROARCH_NATIVE_MCP_TOKEN")
+    # The deployment supplies the bearer token via RETROARCH_MCP_TOKEN (RetroArch
+    # generates it on first start); without one the built-in server answers HTTP
+    # 401, which retroarch_probe reports as open_unauthorized rather than
+    # treating the channel as dead.
+    native_mcp_token = os.environ.get("RETROARCH_MCP_TOKEN")
 
     ra = RetroArchClient(host=host, port=port)
     pad = RetropadClient(host=retropad_host, base_port=retropad_base_port)
