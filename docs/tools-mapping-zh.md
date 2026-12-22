@@ -3,7 +3,7 @@
 > 兩份工具表面（tool surface）的來源：
 > - **原生工具（30 個）**：RetroArch 內建 MCP server（`http://127.0.0.1:55357/mcp`）
 >   的 `tools/list` 實際回應，中文說明見 [tools-zh.md](./tools-zh.md)。
-> - **專案工具（26 個）**：`src/mcp_retroarch/tools.py` 的 `TOOLS` 清單——專案自身的
+> - **專案工具（27 個）**：`src/mcp_retroarch/tools.py` 的 `TOOLS` 清單——專案自身的
 >   MCP server，走三條通道：NCI（UDP 55355）、Network Gamepad（UDP 55400）、
 >   內建 MCP HTTP 橋接。
 >
@@ -23,19 +23,19 @@
 | `STATE` | `retroarch_save_state_current`、`retroarch_load_state_current`、`retroarch_load_state_slot`、`retroarch_state_slot_plus`、`retroarch_state_slot_minus` | 原生為單一工具，以 `action` 分支（save/load/checkpoint/rollback/rewind）；專案拆為五個 NCI 工具，僅涵蓋存檔格存取——`checkpoint` / `rollback` / `rewind` 分支無專案對應。 |
 | `INPUT`、`PRESS` | `retroarch_input_press`、`retroarch_input_release`、`retroarch_input_release_all`、`retroarch_input_set_analog`、`retroarch_input_tap` | 原生為幀精確（`PRESS` 以幀數計）；專案走 Network Gamepad UDP 即時閂鎖（latching），`input_tap` 以真實時間（毫秒）計，非幀數。 |
 | `RUN_FRAMES`（弱） | `retroarch_frame_advance` | 原生單次可前進 N 幀（上限 540 幀／9 秒）；專案僅單步一幀。 |
+| `GET_FRAME` | `retroarch_get_frame` | 兩者皆回傳目前畫面的內嵌 PNG；封裝版先走內建 GET_FRAME，失敗回落 NCI 截圖（3 秒視窗），兩者皆無時拋錯。 |
 | （無專用工具） | `retroarch_pause_toggle`（弱） | 原生無專用暫停工具；最接近者為 `OPTION`（`action=set`、`option=pause`、`state=on/off`），走一般選項介面。 |
 | `READ_CORE_MEMORY` | `retroarch_read_memory` | 兩者皆讀核心系統記憶體映射（core system memory map）。原生位址為十六進位字串（支援 `high:low`、`& 0x40` 等組合寫法）；專案為整數位址。 |
 | `WRITE_CORE_MEMORY` | `retroarch_write_memory` | 同上；原生 `bytes` 為十六進位字串，專案為整數陣列（0–255）。 |
 
-## 原生獨有工具（無專案對應，20 個）
+## 原生獨有工具（無專案對應，19 個）
 
-`SET_SHADER`、`GET_FRAME`、`GET_LOG`、`RUN_UNTIL`、`STEPS`、`WATCH`、`LIST_CORES`、
+`SET_SHADER`、`GET_LOG`、`RUN_UNTIL`、`STEPS`、`WATCH`、`LIST_CORES`、
 `LIST_PLAYLISTS`、`GET_PLAYLIST`、`GET_MEMORY_MAP`、`REPLAY`、`OPTION`、`CORE_OPTION`、
 `CORE`、`LOAD_CONTENT`、`CLOSE_CONTENT`、`REINIT`、`MENU`、`DISK`、`QUIT`
 
 其中幾個值得注意、可經 `retroarch_native_call` 補足的能力：
 
-- `GET_FRAME`：內嵌回傳目前畫面——專案的截圖流程仰賴 NCI 寫檔＋本地掃描，無內嵌等效工具。
 - `RUN_UNTIL` / `STEPS` / `WATCH`：幀級條件執行與記憶體監控——專案輸入工具為即時導向，無幀精確腳本能力。
 - `LOAD_CONTENT` / `CLOSE_CONTENT` / `CORE` / `LIST_CORES` / `LIST_PLAYLISTS` / `GET_PLAYLIST`：內容與核心生命週期管理——專案皆無。
 - `GET_MEMORY_MAP`：專案的記憶體讀取使用已知位址（如 SNES WRAM `0x7E0000`），無列舉核心記憶體映射的工具。

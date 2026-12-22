@@ -6,6 +6,7 @@ import datetime
 import json
 import mcp.types as types
 import os
+import struct
 import time
 import uuid
 from collections import OrderedDict
@@ -235,6 +236,13 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_frame_advance",
         description="Step forward one frame and stay paused. Only works while paused (silently ignored when running). Use save states for long skips.",
+        inputSchema={"type": "object", "properties": {}},
+    ),
+    types.Tool(
+        name="retroarch_get_frame",
+        description=(
+            "Return the running content's current frame screenshot as one inline PNG plus `GET_FRAME <w>x<h>` text; the NCI fallback adds the file path."
+        ),
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
@@ -565,6 +573,9 @@ _SCREENSHOT_RESULT_WINDOW_SECONDS = 3.0
 _SCREENSHOT_RESULT_MAX_IMAGES = 3
 _SCREENSHOT_RESULT_WRITE_WAIT_SECONDS = 5.0
 _SCREENSHOT_RESULT_POLL_INTERVAL_SECONDS = 0.25
+# The get-frame wrapper's NCI fallback resolves inside a shorter window than
+# the standalone result flow's ~5s poll: its caller asked for one frame now.
+_GET_FRAME_NCI_WAIT_SECONDS = 3.0
 
 
 def _screenshot_id_cache_limit() -> int:
@@ -657,6 +668,68 @@ async def _screenshot_capture_response(ra: RetroArchClient, native: NativeMCPCli
         f"Screenshot capture requested — ID: {capture_id}. "
         "Call retroarch_screenshot_result with this ID to retrieve the image(s)."
     )
+
+
+def _png_dimensions(data: bytes) -> tuple[int, int]:
+    """PNG IHDR carries width/height as big-endian uint32 immediately after
+    the signature and chunk header, so the wrapper can report dimensions the
+    way the built-in server's GET_FRAME does, without a decoder dependency."""
+    return struct.unpack(">II", data[16:24])
+
+
+def _get_frame_blocks(data: bytes, file_path: str | None) -> list[types.ContentBlock]:
+    """One frame reported the way the built-in server's GET_FRAME does:
+    inline PNG plus a single text block carrying `GET_FRAME <w>x<h>`;
+    the NCI fallback appends the written file's path to that same text."""
+    width, height = _png_dimensions(data)
+    text = f"GET_FRAME {width}x{height}"
+    if file_path is not None:
+        text = f"{text}\n{file_path}"
+    return [
+        types.ImageContent(type="image", data=base64.b64encode(data).decode("ascii"), mimeType="image/png"),
+        types.TextContent(type="text", text=text),
+    ]
+
+
+async def _get_frame_response(native: NativeMCPClient, ra: RetroArchClient) -> list[types.ContentBlock]:
+    """Return the running content's current frame.
+
+    The built-in MCP server's GET_FRAME answers synchronously with the
+    frame; when that channel fails the NCI screenshot flow stands in, its
+    file resolved against the candidate directories within a 3-second
+    window. Both channels report identically (inline PNG plus the
+    `GET_FRAME <w>x<h>` text, plus the file path for the NCI fallback).
+    A miss is an error rather than empty content: the caller asked
+    for one frame, so failing loud beats returning nothing.
+    """
+    result: dict[str, Any] | None = None
+    try:
+        result = await native.call_tool("GET_FRAME")
+    except (OSError, TimeoutError, RuntimeError, ValueError):
+        pass
+    if isinstance(result, dict) and not result.get("isError"):
+        images = [block for block in _native_result_blocks(result) if isinstance(block, types.ImageContent)]
+        if images:
+            return _get_frame_blocks(base64.b64decode(images[0].data), None)
+    capture_id = _register_screenshot_capture()
+    await ra.screenshot()
+    candidates = await _screenshot_directory_candidates(ra)
+    capture_time = _SCREENSHOT_ID_CACHE[capture_id].timestamp
+    deadline = time.monotonic() + _GET_FRAME_NCI_WAIT_SECONDS
+    matches: list[tuple[float, str]] = []
+    while True:
+        matches = _match_screenshot_files(candidates, capture_time)
+        if matches or time.monotonic() >= deadline:
+            break
+        await asyncio.sleep(_SCREENSHOT_RESULT_POLL_INTERVAL_SECONDS)
+    if not matches:
+        raise RuntimeError(
+            f"no frame available: the built-in MCP server's GET_FRAME failed and no screenshot file "
+            f"appeared within {_GET_FRAME_NCI_WAIT_SECONDS:g}s of capture ID {capture_id}"
+        )
+    _, path = matches[0]
+    with open(path, "rb") as fh:
+        return _get_frame_blocks(fh.read(), path)
 
 
 async def _screenshot_result_response(ra: RetroArchClient, capture_id: str) -> list[types.ContentBlock]:
@@ -819,6 +892,9 @@ def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient, nat
             case "retroarch_frame_advance":
                 await ra.frame_advance()
                 return _ok("Advanced one frame")
+
+            case "retroarch_get_frame":
+                return await _get_frame_response(native, ra)
 
             case "retroarch_reset":
                 await ra.reset()

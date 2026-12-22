@@ -157,6 +157,7 @@ Add `"--no-sync"` after `"run"` to skip dependency sync checks on startup. On Wi
 |---|---|
 | `retroarch_pause_toggle` | Toggle pause/unpause |
 | `retroarch_frame_advance` | Step one frame (paused only) |
+| `retroarch_get_frame` | Return the current frame as one inline PNG (built-in GET_FRAME, NCI fallback) |
 | `retroarch_reset` | Soft-reset the loaded game |
 | `retroarch_screenshot` | Save a screenshot to RetroArch's screenshot directory |
 | `retroarch_show_message` | Display an OSD notification on the RetroArch window |
