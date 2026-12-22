@@ -8,6 +8,9 @@
 | `retropad_definitions.json` | Network RetroPad 的靜態定義：`BUTTON_IDS`（16 個按鍵 ID）、`ANALOG_INDEX`、裝置 ID | **模組反射**：協定為 fire-and-forget UDP、沒有查詢通道，定義即 `src/mcp_retroarch/client/retropad.py` 的模組常數 |
 | `retroarch_nci_commands.json` | NCI (Network Control Interface) 的 17 個文字指令（wire 參數與回應形狀） | **人工整理**：NCI 沒有列舉端點，指令表面整理自 `src/mcp_retroarch/client/retroarch.py` 的方法 |
 
+> [!IMPORTANT]
+> **查詢 RetroArch 內建 MCP server 的 tool 概要時，可先查 `tests/cache/native_mcp_tools.json`**（含完整 `inputSchema`／`outputSchema`），不必向 `127.0.0.1:55357` 發 `tools/list` 連線；僅當快取過期或需確認即時表面時才重新執行 `dump_native_mcp_tools.py`。
+
 ## 如何更新
 
 三支腳本皆透過專案根目錄的 `run-by-auto.bat` 執行（自動載入 `.env` 的環境變數）：
@@ -40,3 +43,14 @@
 ./run-by-auto.bat tests/scripts/dump_native_mcp_tools.py   # 執行 dump 腳本（需 .env 提供 RETROARCH_MCP_TOKEN）
 ./run-by-auto.bat <其他命令>
 ```
+
+# 測試執行規則 (Test Execution Rules)
+
+- **僅在變更涉及既有測試所涵蓋的邏輯時才執行測試**——純文件、註解或與測試無關的變更一律不跑測試。
+- **禁止虛假測試 (Fake Testing)**——不得為「形式上有驗證」而執行與變更無關的測試，或在未實際執行的情況下聲稱測試通過。
+- **報告真實性 (Truthful Reporting)**——只報告實際執行且有真實結果的驗證；未執行測試時須明確說明未執行及其具體原因，不得以模糊措辭掩蓋。
+
+# 環境與設定查詢限制 (Environment & Settings Query Restrictions)
+
+- **禁止未經授權查詢環境變數 (Environment Variables)**——不得讀取、列出或探測 `process.env`、shell 環境變數或 `.env` 內容；僅當任務明確依賴特定變數且已獲使用者授權時，才可最小範圍讀取。
+- **禁止未經授權查詢 OpenCode 設定 (OpenCode Settings)**——不得讀取 OpenCode 的設定檔、config、session 儲存或內部狀態；遭遇相關疑問時應直接向使用者請示，不得自行探索。

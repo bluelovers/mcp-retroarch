@@ -61,10 +61,11 @@ _PLAYER_SCHEMA: dict[str, Any] = {
 }
 
 # The input tools can piggyback a GET_FRAME capture on their reply; the
-# deployment-wide default is an environment setting so hosts can opt in
-# without every caller passing the flag.
+# deployment-wide defaults are environment settings so hosts can opt in
+# without every caller passing the flag or size.
 _INPUT_CAPTURE_FRAME_ENV = "RETROARCH_INPUT_CAPTURE_FRAME"
 _INPUT_CAPTURE_FRAME_ENV_TRUE = frozenset({"1", "true", "yes", "on"})
+_INPUT_FRAME_SIZE_ENV = "RETROARCH_INPUT_FRAME_SIZE"
 
 _CAPTURE_FRAME_SCHEMA: dict[str, Any] = {
     "type": "boolean",
@@ -72,6 +73,17 @@ _CAPTURE_FRAME_SCHEMA: dict[str, Any] = {
         "Also return the current frame (inline PNG) when GET_FRAME succeeds. "
         f"Unset falls back to the {_INPUT_CAPTURE_FRAME_ENV} environment setting "
         "(values 1/true/yes/on enable it; otherwise off)."
+    ),
+}
+
+_FRAME_SIZE_SCHEMA: dict[str, Any] = {
+    "type": "integer",
+    "minimum": 64,
+    "maximum": 640,
+    "description": (
+        "The longest side of the captured frame in pixels (64–640); the built-in "
+        f"GET_FRAME scales down to fit. Unset falls back to the {_INPUT_FRAME_SIZE_ENV} "
+        "environment setting, then to the server's own default (320)."
     ),
 }
 
@@ -258,7 +270,13 @@ TOOLS: list[types.Tool] = [
         description=(
             "Return the running content's current frame screenshot as one inline PNG plus `GET_FRAME <w>x<h>` text; the NCI fallback adds the file path."
         ),
-        inputSchema={"type": "object", "properties": {}},
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "frame_size": _FRAME_SIZE_SCHEMA,
+            },
+            "additionalProperties": False,
+        },
     ),
     types.Tool(
         name="retroarch_reset",
@@ -374,6 +392,7 @@ TOOLS: list[types.Tool] = [
                 "buttons": _BUTTONS_SCHEMA,
                 "player": _PLAYER_SCHEMA,
                 "capture_frame": _CAPTURE_FRAME_SCHEMA,
+                "frame_size": _FRAME_SIZE_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -388,6 +407,7 @@ TOOLS: list[types.Tool] = [
                 "buttons": _BUTTONS_SCHEMA,
                 "player": _PLAYER_SCHEMA,
                 "capture_frame": _CAPTURE_FRAME_SCHEMA,
+                "frame_size": _FRAME_SIZE_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -400,6 +420,7 @@ TOOLS: list[types.Tool] = [
             "properties": {
                 "player": _PLAYER_SCHEMA,
                 "capture_frame": _CAPTURE_FRAME_SCHEMA,
+                "frame_size": _FRAME_SIZE_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -429,6 +450,7 @@ TOOLS: list[types.Tool] = [
                 },
                 "player": _PLAYER_SCHEMA,
                 "capture_frame": _CAPTURE_FRAME_SCHEMA,
+                "frame_size": _FRAME_SIZE_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -453,6 +475,7 @@ TOOLS: list[types.Tool] = [
                 },
                 "player": _PLAYER_SCHEMA,
                 "capture_frame": _CAPTURE_FRAME_SCHEMA,
+                "frame_size": _FRAME_SIZE_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -711,7 +734,7 @@ def _get_frame_blocks(data: bytes, file_path: str | None) -> list[types.ContentB
     ]
 
 
-async def _get_frame_response(native: NativeMCPClient, ra: RetroArchClient) -> list[types.ContentBlock]:
+async def _get_frame_response(native: NativeMCPClient, ra: RetroArchClient, size: int | None = None) -> list[types.ContentBlock]:
     """Return the running content's current frame.
 
     The built-in MCP server's GET_FRAME answers synchronously with the
@@ -721,10 +744,15 @@ async def _get_frame_response(native: NativeMCPClient, ra: RetroArchClient) -> l
     `GET_FRAME <w>x<h>` text, plus the file path for the NCI fallback).
     A miss is an error rather than empty content: the caller asked
     for one frame, so failing loud beats returning nothing.
+
+    `size` bounds the longest side of the captured image (the built-in
+    server's GET_FRAME takes a `size` argument, 64–640); None leaves it
+    to the server's own default.
     """
     result: dict[str, Any] | None = None
+    arguments: dict[str, Any] | None = {"size": size} if size is not None else None
     try:
-        result = await native.call_tool("GET_FRAME")
+        result = await native.call_tool("GET_FRAME", arguments)
     except (OSError, TimeoutError, RuntimeError, ValueError):
         pass
     if isinstance(result, dict) and not result.get("isError"):
@@ -752,6 +780,18 @@ async def _get_frame_response(native: NativeMCPClient, ra: RetroArchClient) -> l
         return _get_frame_blocks(fh.read(), path)
 
 
+def _input_frame_size_request(arguments: dict[str, Any]) -> int | None:
+    """The longest-side pixel size for the input tool's GET_FRAME capture: the
+    per-call `frame_size` argument wins when present, otherwise the deployment
+    default comes from RETROARCH_INPUT_FRAME_SIZE. Returns None when neither is
+    set so the built-in server applies its own default (320)."""
+    requested = arguments.get("frame_size")
+    if requested is not None:
+        return int(requested)
+    raw = os.environ.get(_INPUT_FRAME_SIZE_ENV, "").strip()
+    return int(raw) if raw else None
+
+
 def _input_capture_frame_requested(arguments: dict[str, Any]) -> bool:
     """Whether an input tool should also return the current frame: the
     per-call `capture_frame` argument wins when present, otherwise the
@@ -776,7 +816,7 @@ async def _input_reply(
     if not _input_capture_frame_requested(arguments):
         return blocks
     try:
-        frame_blocks = await _get_frame_response(native, ra)
+        frame_blocks = await _get_frame_response(native, ra, _input_frame_size_request(arguments))
         return [*blocks, *frame_blocks]
     except (OSError, TimeoutError, RuntimeError, ValueError):
         return blocks
@@ -944,7 +984,7 @@ def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient, nat
                 return _ok("Advanced one frame")
 
             case "retroarch_get_frame":
-                return await _get_frame_response(native, ra)
+                return await _get_frame_response(native, ra, _input_frame_size_request(p))
 
             case "retroarch_reset":
                 await ra.reset()
