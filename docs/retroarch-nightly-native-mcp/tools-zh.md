@@ -142,9 +142,16 @@
 
 - `size`（整數，選填）：最長邊上限，64 至 640；留空時為 320。
 
+實測回應（2026-12-22，留空 `size`）：`content` 含兩個區塊——`image` 區塊（`mimeType=image/png`，base64 編碼的目前畫面）與 `text` 區塊（形如 `GET_FRAME 256x224`，即畫面尺寸）。與 `SCREENSHOT` 不同，**無檔案路徑區塊**，呼應其「不寫入檔案」的設計。
+
 ### SCREENSHOT
 
 截圖。無參數。
+
+實測回應（2026-12-22）：`content` 含兩個區塊——`image` 區塊（`mimeType=image/png`，
+base64 編碼的 PNG，直接內嵌於回應）與 `text` 區塊（寫入磁碟的截圖檔案路徑，形如
+`<RetroArch 安裝目錄>/screenshots/<內容名>-<時間戳>.png`）。即 `SCREENSHOT`
+**同時內嵌回傳圖片並寫入 PNG 檔案**；對比的 `GET_FRAME` 僅內嵌回傳、不寫入檔案。
 
 ### SET_SHADER
 
