@@ -17,6 +17,11 @@ plus gamepad input via the Network RetroPad protocol (UDP).
   - **Network Commands** enabled for NCI tools (memory, save states, screenshots, emulator control)
   - **Network Gamepad** enabled for input tools
 
+Nightly builds (required for the built-in MCP server bridge):
+
+- All platforms: https://buildbot.libretro.com/nightly/
+- Windows x86_64: https://buildbot.libretro.com/nightly/windows/x86_64/
+
 ## Install
 
 ```bash
