@@ -106,6 +106,7 @@ If installed via `uv tool install`:
 | `RETROARCH_PORT` | `55355` | NCI UDP port (`network_cmd_port`) |
 | `RETROARCH_RETROPAD_HOST` | `$RETROARCH_HOST` | Override host for Network Gamepad only |
 | `RETROARCH_RETROPAD_BASE_PORT` | `55400` | Base port for Network Gamepad (`network_remote_base_port`); player N listens at base + N |
+| `RETROARCH_SCREENSHOT_ID_CACHE_LIMIT` | `50` | Max screenshot capture IDs kept in the server's LRU cache (`retroarch_screenshot` → `retroarch_screenshot_result`) |
 
 ## Tools
 

@@ -1,6 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import datetime
+import os
+import time
+import uuid
+from collections import OrderedDict
 from typing import Any
 
 import mcp.types as types
@@ -315,12 +321,32 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_screenshot",
         description=(
-            "PURPOSE: Capture a PNG screenshot of the current emulator display and save it to RetroArch's configured screenshot directory. "
-            "USAGE: Use to capture visible game state for inspection, sequence documentation, or to verify that a fire-and-forget control command (pause / reset / load_state / write) had a visible effect. To capture a specific game state, pause / advance frames / load state first to get the frame you want, then call this. IMPORTANT: unlike most screenshot tools, this one DOES NOT take a path argument — RetroArch saves to its own configured `screenshot_directory`, which the NCI does not expose directly — `retroarch_get_config` with name=`screenshot_directory` falls back to deriving candidate paths (install-root sibling convention: parent of system_directory etc. + '/screenshots'). To find the exact file, check RetroArch's settings UI (Settings → Directory → Screenshots) or look at where screenshots normally land for your install. "
-            f"BEHAVIOR: Writes a new timestamped PNG to RetroArch's screenshot directory — no existing files are overwritten (RetroArch generates a fresh filename per shot). {FIRE_AND_FORGET_NOTE} The returned message confirms only that the SCREENSHOT command was sent, not that the file was actually written (disk full, permission denied, etc. would fail silently from the tool's perspective). {NCI_TRANSPORT_NOTE} "
-            "RETURNS: Single line 'Screenshot saved to RetroArch's configured screenshot directory' (UDP-send confirmation only)."
+            "PURPOSE: Capture a PNG screenshot of the current emulator display and return a capture ID for retrieving the image. "
+            "USAGE: Use to capture visible game state for inspection, sequence documentation, or to verify that a fire-and-forget control command (pause / reset / load_state / write) had a visible effect. To capture a specific game state, pause / advance frames / load state first to get the frame you want, then call this. The capture is asynchronous: this call returns a capture ID immediately — follow up with retroarch_screenshot_result(id=<capture ID>) to receive the image(s). "
+            f"BEHAVIOR: Sends the NCI SCREENSHOT command; RetroArch writes a timestamped PNG to its own configured screenshot directory (the NCI does not expose screenshot_directory — retroarch_get_config with name=screenshot_directory derives candidate paths via the install-root sibling convention). {FIRE_AND_FORGET_NOTE} The returned message confirms only that the SCREENSHOT command was sent, not that the file was actually written; the capture ID is held in the server's in-memory LRU cache (default 50 entries, relaxable via the RETROARCH_SCREENSHOT_ID_CACHE_LIMIT environment setting). {NCI_TRANSPORT_NOTE} "
+            "RETURNS: Single line containing the capture ID to pass to retroarch_screenshot_result."
         ),
         inputSchema={"type": "object", "properties": {}},
+    ),
+    types.Tool(
+        name="retroarch_screenshot_result",
+        description=(
+            "PURPOSE: Retrieve the screenshot image(s) produced by a prior retroarch_screenshot call, addressed by its capture ID. "
+            "USAGE: Call with the ID returned by retroarch_screenshot. The server looks up the capture timestamp from its in-memory cache, then matches image files written within ±3 seconds of that timestamp in RetroArch's screenshot directory (candidate paths derived via the install-root sibling convention, same as retroarch_get_config with name=screenshot_directory). A single match is returned as the result; several matches return the three closest to the capture timestamp. "
+            f"BEHAVIOR: Pure read — no side effects. Waits up to ~5 seconds for the asynchronous PNG write to land before giving up. Errors when the ID is unknown (recent IDs are listed in the error) or when no file matches the ±3-second window. {NCI_TRANSPORT_NOTE} "
+            "RETURNS: A text line listing the matched file path(s), followed by up to three PNG image content blocks (nearest to the capture timestamp first)."
+        ),
+        inputSchema={
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "description": "Capture ID previously returned by retroarch_screenshot.",
+                },
+            },
+            "additionalProperties": False,
+        },
     ),
     types.Tool(
         name="retroarch_show_message",
@@ -612,6 +638,23 @@ def _screenshot_candidate_from(anchor: str) -> str | None:
     return f"{stripped[:idx]}{sep}screenshots"
 
 
+async def _screenshot_directory_candidates(ra: RetroArchClient) -> list[str]:
+    """Derive de-duplicated candidate screenshot-directory paths from the
+    NCI-exposed path keys via the install-root sibling convention."""
+    candidates: list[str] = []
+    for anchor in ("system_directory", "savefile_directory", "savestate_directory", "log_dir"):
+        try:
+            value = await ra.get_config_param(anchor)
+        except (ValueError, TimeoutError, OSError):
+            continue
+        if value == "unsupported":
+            continue
+        candidate = _screenshot_candidate_from(value)
+        if candidate is not None and candidate not in candidates:
+            candidates.append(candidate)
+    return candidates
+
+
 async def _screenshot_directory_reply(ra: RetroArchClient) -> str:
     """screenshot_directory is deliberately absent from RetroArch's NCI
     whitelist — the NCI answers 'unsupported' rather than timing out — so
@@ -626,18 +669,7 @@ async def _screenshot_directory_reply(ra: RetroArchClient) -> str:
     if value != "unsupported":
         return f"screenshot_directory = {value}"
 
-    candidates: list[str] = []
-    for anchor in ("system_directory", "savefile_directory", "savestate_directory", "log_dir"):
-        try:
-            value = await ra.get_config_param(anchor)
-        except (ValueError, TimeoutError, OSError):
-            continue
-        if value == "unsupported":
-            continue
-        candidate = _screenshot_candidate_from(value)
-        if candidate is not None and candidate not in candidates:
-            candidates.append(candidate)
-
+    candidates = await _screenshot_directory_candidates(ra)
     if not candidates:
         return (
             "screenshot_directory is not exposed by the NCI whitelist and no "
@@ -651,6 +683,115 @@ async def _screenshot_directory_reply(ra: RetroArchClient) -> str:
         "candidate path(s) from the install-root sibling convention "
         f"(not NCI-confirmed; check the GUI for the definitive value):\n{lines}"
     )
+
+
+# The NCI's SCREENSHOT command is fire-and-forget and carries no identifier,
+# and RetroArch's filename timestamp only has second resolution — so the
+# server records the capture moment itself under an opaque ID. Multiple
+# captures can land in the same second; the ID is what ties one caller's
+# request to its own moment. LRU-style: bounded to the most recent entries
+# (default 50), a successful lookup refreshes an entry's recency, and the
+# cap is relaxable through the MCP server environment setting
+# RETROARCH_SCREENSHOT_ID_CACHE_LIMIT.
+_SCREENSHOT_ID_CACHE: OrderedDict[str, float] = OrderedDict()
+
+_SCREENSHOT_ID_CACHE_LIMIT_DEFAULT = 50
+_SCREENSHOT_ID_RECENT_LIST_LIMIT = 5
+_SCREENSHOT_RESULT_WINDOW_SECONDS = 3.0
+_SCREENSHOT_RESULT_MAX_IMAGES = 3
+_SCREENSHOT_RESULT_WRITE_WAIT_SECONDS = 5.0
+_SCREENSHOT_RESULT_POLL_INTERVAL_SECONDS = 0.25
+
+
+def _screenshot_id_cache_limit() -> int:
+    """The capture-ID cache cap, relaxable per deployment through the MCP
+    server environment setting RETROARCH_SCREENSHOT_ID_CACHE_LIMIT.
+    """
+    return int(os.environ.get("RETROARCH_SCREENSHOT_ID_CACHE_LIMIT", str(_SCREENSHOT_ID_CACHE_LIMIT_DEFAULT)))
+
+
+def _register_screenshot_capture() -> str:
+    """Record a screenshot capture's timestamp under a fresh opaque ID,
+    evicting the least-recently-used entry once the cache exceeds its cap."""
+    capture_id = uuid.uuid4().hex[:8]
+    _SCREENSHOT_ID_CACHE[capture_id] = time.time()
+    while len(_SCREENSHOT_ID_CACHE) > _screenshot_id_cache_limit():
+        _SCREENSHOT_ID_CACHE.popitem(last=False)
+    return capture_id
+
+
+def _match_screenshot_files(candidates: list[str], capture_time: float) -> list[tuple[float, str]]:
+    """Collect PNG files whose modification time falls within the ±3-second
+    window around the capture timestamp, nearest-first, capped at three."""
+    matches: list[tuple[float, str]] = []
+    for directory in candidates:
+        try:
+            names = os.listdir(directory)
+        except OSError:
+            continue
+        for name in names:
+            if not name.lower().endswith(".png"):
+                continue
+            path = os.path.join(directory, name)
+            try:
+                st = os.stat(path)
+            except OSError:
+                continue
+            # A zero-byte file means the PNG write is still in flight — a
+            # written PNG is never empty, so skip it and let the poll loop
+            # keep waiting rather than returning an empty image.
+            if st.st_size == 0:
+                continue
+            if abs(st.st_mtime - capture_time) <= _SCREENSHOT_RESULT_WINDOW_SECONDS:
+                matches.append((st.st_mtime, path))
+    matches.sort(key=lambda item: abs(item[0] - capture_time))
+    return matches[:_SCREENSHOT_RESULT_MAX_IMAGES]
+
+
+async def _screenshot_result_response(ra: RetroArchClient, capture_id: str) -> list[types.ContentBlock]:
+    """Resolve a capture ID to the screenshot image(s) it refers to: look up
+    the cached capture timestamp, then match freshly-written PNG files."""
+    if capture_id not in _SCREENSHOT_ID_CACHE:
+        # Surface only the five most recent captures (with their moments) so
+        # the caller can retry with a live ID without dumping the whole cache.
+        recent = list(_SCREENSHOT_ID_CACHE.items())[-_SCREENSHOT_ID_RECENT_LIST_LIMIT:]
+        known = ", ".join(
+            f"{cid} ({datetime.datetime.fromtimestamp(ts).isoformat(sep=' ', timespec='milliseconds')})"
+            for cid, ts in recent
+        ) or "(none — no screenshot captured yet)"
+        return _ok(f"Unknown screenshot capture ID '{capture_id}' — five most recent: {known}")
+    # LRU: a successful lookup refreshes the entry's recency.
+    _SCREENSHOT_ID_CACHE.move_to_end(capture_id)
+    capture_time = _SCREENSHOT_ID_CACHE[capture_id]
+
+    candidates = await _screenshot_directory_candidates(ra)
+    matches: list[tuple[float, str]] = []
+    deadline = time.monotonic() + _SCREENSHOT_RESULT_WRITE_WAIT_SECONDS
+    while True:
+        matches = _match_screenshot_files(candidates, capture_time)
+        if matches or time.monotonic() >= deadline:
+            break
+        await asyncio.sleep(_SCREENSHOT_RESULT_POLL_INTERVAL_SECONDS)
+
+    if not matches:
+        return _ok(
+            "No screenshot file found within ±3s of the capture timestamp — "
+            "the PNG write may still be in flight, or no candidate screenshot "
+            "directory exists (check RetroArch's Settings → Directory → Screenshots)."
+        )
+
+    summary = (
+        f"Matched {len(matches)} screenshot file(s) within ±{_SCREENSHOT_RESULT_WINDOW_SECONDS:g}s "
+        "of the capture timestamp:\n" + "\n".join(f"  {path}" for _, path in matches)
+    )
+    blocks: list[types.ContentBlock] = [types.TextContent(type="text", text=summary)]
+    for _, path in matches:
+        with open(path, "rb") as fh:
+            data = fh.read()
+        blocks.append(
+            types.ImageContent(type="image", data=base64.b64encode(data).decode("ascii"), mimeType="image/png")
+        )
+    return blocks
 
 
 def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient) -> None:
@@ -715,8 +856,15 @@ def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient) -> 
                 return _ok("Game reset")
 
             case "retroarch_screenshot":
+                capture_id = _register_screenshot_capture()
                 await ra.screenshot()
-                return _ok("Screenshot saved to RetroArch's configured screenshot directory")
+                return _ok(
+                    f"Screenshot capture requested — ID: {capture_id}. "
+                    "Call retroarch_screenshot_result with this ID to retrieve the image(s)."
+                )
+
+            case "retroarch_screenshot_result":
+                return await _screenshot_result_response(ra, p["id"])
 
             case "retroarch_show_message":
                 await ra.show_message(p["message"])
