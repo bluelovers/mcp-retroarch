@@ -19,3 +19,24 @@
 ```
 
 `dump_native_mcp_tools.py` 需 RetroArch (nightly) 在線且啟用內建 MCP 伺服器（`mcp_server_enable = true`），bearer token 由 `.env` 的 `RETROARCH_MCP_TOKEN` 提供；host／port 可用 `RETROARCH_NATIVE_MCP_HOST`／`RETROARCH_NATIVE_MCP_PORT` 覆寫。另兩支腳本為純靜態輸出，不產生任何連線。
+
+# 執行器腳本 (Runner Scripts)
+
+## run-tests-by-auto.bat
+
+命令固定為 `pytest`，`%*` 轉接 pytest 參數：
+
+```sh
+./run-tests-by-auto.bat                          # 跑完整測試套件（pyproject 設定 testpaths = tests）
+./run-tests-by-auto.bat tests/test_retroarch.py   # 只跑單一測試檔
+./run-tests-by-auto.bat -k retropad -v            # 其他 pytest 參數皆可轉接
+```
+
+## run-by-auto.bat
+
+通用執行器，`%*` 即想要執行的任何命令或腳本：
+
+```sh
+./run-by-auto.bat tests/scripts/dump_native_mcp_tools.py   # 執行 dump 腳本（需 .env 提供 RETROARCH_MCP_TOKEN）
+./run-by-auto.bat <其他命令>
+```
