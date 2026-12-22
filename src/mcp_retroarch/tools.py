@@ -17,72 +17,46 @@ from mcp_retroarch.retropad import BUTTON_IDS, RetropadClient
 from typing import Any
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Tool descriptions are written to the TDQS rubric (Glama's Tool Definition
-# Quality Score). Each description covers, in order:
-#
-#   • PURPOSE — one clear action sentence.
-#   • USAGE — when to use this vs sibling tools (read_memory vs read_ram,
-#     pause_toggle vs frame_advance, save_state_current vs slot navigation, etc.).
-#   • BEHAVIOR — side effects, error conditions, destructive notes. Reads say
-#     "no side effects — pure read." State-mutating tools document the
-#     RetroArch NCI fire-and-forget UDP semantics: the protocol does NOT
-#     acknowledge most state changes, so writes / control commands return
-#     immediately and there is no way to verify they landed without a
-#     follow-up observation (read, get_status, screenshot, etc.).
-#   • RETURNS — exact shape of the success output.
-#
-# Each parameter has a `description` that adds context the schema can't
-# (units, examples, interactions, address-space caveats).
+# Cross-cutting transport and protocol rules live in SERVER_INSTRUCTIONS (sent
+# once via MCP initialize), so each tool description only states what is unique
+# to that tool: purpose, when to use it vs siblings, key caveats/side effects,
+# and return format. Parameter descriptions cover units, defaults, and non-obvious
+# constraints without repeating JSON Schema bounds.
 # ──────────────────────────────────────────────────────────────────────────────
 
-NCI_TRANSPORT_NOTE = (
-    "Transport: RetroArch's Network Control Interface (NCI) over UDP "
-    "(default 127.0.0.1:55355, requires `network_cmd_enable = true` in retroarch.cfg)."
-)
-
-FIRE_AND_FORGET_NOTE = (
-    "FIRE-AND-FORGET: the NCI does NOT acknowledge this command — the call "
-    "returns as soon as the UDP datagram is sent, with no confirmation that "
-    "RetroArch received or applied it. To verify the effect, follow up with an "
-    "observable tool (retroarch_get_status for run state, retroarch_read_memory / "
-    "retroarch_read_ram for memory mutations, retroarch_screenshot for visual "
-    "state). UDP packets to a not-listening RetroArch are silently dropped."
-)
-
-MEMORY_API_NOTE = (
-    "RetroArch exposes TWO distinct memory APIs with different address spaces:\n"
-    "  • READ_CORE_MEMORY / WRITE_CORE_MEMORY (used by retroarch_read_memory / "
-    "retroarch_write_memory): goes through the libretro core's system memory map. "
-    "Preferred when the loaded core advertises a memory map (most modern cores do). "
-    "Errors with 'no memory map defined' if the loaded core doesn't.\n"
-    "  • READ_CORE_RAM / WRITE_CORE_RAM (used by retroarch_read_ram / retroarch_write_ram): "
-    "uses the achievement (CHEEVOS) address space. Works even when no core memory map is "
-    "defined, but addresses follow CHEEVOS conventions, not the system bus. Use as a "
-    "fallback when read_memory returns 'no memory map defined'.\n"
-    "Both APIs depend on the loaded core's exposed mapping — addresses you used on a "
-    "different core / system will NOT carry over."
-)
-
-RETROPAD_TRANSPORT_NOTE = (
-    "Transport: RetroArch's Network Gamepad receiver over UDP (default "
-    "127.0.0.1:55400 + player index; requires `network_remote_enable = true` "
-    "AND `network_remote_enable_user_p1 = true` (per player) in retroarch.cfg, "
-    "or Settings > Input > Network Gamepad). This is a SEPARATE channel from "
-    "the NCI command port — enabling Network Commands alone is not enough."
-)
-
-RETROPAD_SEMANTICS_NOTE = (
-    "Two receiver behaviors govern all input tools: "
-    "(1) LATCHING — a pressed button stays down until an explicit release; "
-    "there is no auto-release or keepalive. Always pair presses with releases "
-    "or use retroarch_input_release_all. "
-    "(2) ONE DATAGRAM PER FRAME — RetroArch consumes at most one queued input "
-    "message per emulated frame per player, so N changes sent back-to-back "
-    "land over N consecutive frames. For frame-accurate scripting: pause, then "
-    "alternate one input tool call with one retroarch_frame_advance per change."
+SERVER_INSTRUCTIONS = (
+    "RetroArch MCP server with three channels:\n"
+    "• NCI (UDP 127.0.0.1:55355; `network_cmd_enable = true`): status, config, memory, control, savestates. "
+    "Most mutating commands are fire-and-forget UDP (no ack; silently dropped if unreachable)—verify with "
+    "retroarch_get_status, memory reads, or screenshots. Commands that await a reply: ping, get_status, "
+    "get_config, read_memory, read_ram, write_memory, load_state_slot.\n"
+    "• Network Gamepad (UDP 127.0.0.1:55400 + player; `network_remote_enable = true` and "
+    "`network_remote_enable_user_p<N+1> = true`): fire-and-forget input. Two rules: "
+    "(1) LATCHING — buttons and analog values persist until released or zeroed; "
+    "(2) ONE DATAGRAM PER FRAME — at most one queued message is applied per frame per player "
+    "(for frame-accurate scripting, pause and alternate one input call with retroarch_frame_advance).\n"
+    "• Built-in MCP server (HTTP 127.0.0.1:55357; nightly builds, `RETROARCH_NATIVE_MCP_TOKEN` from OS keychain): "
+    "dynamic surface via retroarch_native_list_tools / retroarch_native_call.\n"
+    "Memory spaces: `*_memory` uses the libretro core system memory map (preferred); `*_ram` uses the CHEEVOS "
+    "(achievements) space (fallback on 'no memory map defined'). Addresses are not interchangeable across APIs or cores."
 )
 
 BUTTON_NAME_LIST = ", ".join(BUTTON_IDS)
+
+_BUTTONS_SCHEMA: dict[str, Any] = {
+    "type": "array",
+    "items": {"type": "string"},
+    "minItems": 1,
+    "description": f"RetroPad button names (case-insensitive): {BUTTON_NAME_LIST}.",
+}
+
+_PLAYER_SCHEMA: dict[str, Any] = {
+    "type": "integer",
+    "minimum": 0,
+    "maximum": 20,
+    "default": 0,
+    "description": "0-based player index (port = base + player; requires `network_remote_enable_user_p<N+1>`).",
+}
 
 TOOLS: list[types.Tool] = [
     # ── Connectivity & introspection ────────────────────────────────────────
@@ -90,20 +64,22 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_ping",
         description=(
-            "PURPOSE: Verify connectivity to RetroArch's Network Control Interface and return the running RetroArch version string. "
-            "USAGE: Call once at start-of-session before issuing other tool calls — if it succeeds, the UDP transport is up and other tools should reach RetroArch. Use retroarch_get_status afterwards to confirm a game is loaded (ping succeeds even when RetroArch is sitting at the menu with no content). "
-            f"BEHAVIOR: No side effects — pure liveness probe. {NCI_TRANSPORT_NOTE} Times out after ~5 seconds with a clear error if RetroArch isn't running, has Network Commands disabled, is bound to a different host/port, or a firewall is blocking UDP 55355. "
-            "RETURNS: Single line 'OK — RetroArch VERSION', e.g. 'OK — RetroArch 1.20.0'."
+            "Verify NCI connectivity and return the running RetroArch version. "
+            "Call once at session start; succeeds even with no content loaded (follow with retroarch_get_status). "
+            "Pure read; times out after ~5s if RetroArch is unreachable. "
+            "Returns 'OK — RetroArch VERSION'."
         ),
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_probe",
         description=(
-            "PURPOSE: Probe all three RetroArch network channels at once — NCI UDP (55355), Network Gamepad UDP (55400 + player), and the built-in MCP server HTTP (55357) — and report a semantic status per channel rather than one up/down verdict. "
-            "USAGE: Call when a tool call fails and you need to know WHICH interface is down, or to diagnose connectivity before issuing other tool calls. The status levels carry distinctions a plain ping can't: 'open_unauthorized' means the HTTP port IS open but the bearer token is missing/invalid (RetroArch generates the real token on first start and keeps it in the OS keychain — supply it to this server process via RETROARCH_NATIVE_MCP_TOKEN), while 'closed' means nothing answered (connection refused / UDP timeout). The two UDP channels have no credential, so they only ever report open or closed. "
-            f"BEHAVIOR: No side effects on emulator state — pure probe. {NCI_TRANSPORT_NOTE} The NCI probe is a real VERSION query; the Network Gamepad probe sends one deliberately undersized UDP datagram to the receiver port, which per the receiver's documented behavior zeroes that player's input state (a no-op when nothing is latched); the HTTP probe is a read-only tools/list request. All three run concurrently, so the call takes as long as the slowest channel (bounded by the clients' ~5s timeouts). "
-            "RETURNS: A text report with one block per channel: '[status] CHANNEL — target' plus an indented detail line explaining the verdict (e.g. the RetroArch version from the NCI reply, or the HTTP semantics behind an open_unauthorized)."
+            "Concurrently probe all three RetroArch channels (NCI UDP, Network Gamepad UDP, built-in MCP HTTP) "
+            "and report a semantic status per channel: `open`, `open_unauthorized` (HTTP 401 — port open, "
+            "missing/invalid RETROARCH_NATIVE_MCP_TOKEN), `open_error` (other non-2xx HTTP status), or `closed`. "
+            "Use when calls fail to see which interface is down. "
+            "The Gamepad probe sends an undersized datagram that zeroes that player's latched input (no-op if idle). "
+            "Bounded by ~5s timeouts. Returns one status block per channel with details."
         ),
         inputSchema={
             "type": "object",
@@ -112,7 +88,8 @@ TOOLS: list[types.Tool] = [
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 20,
-                    "description": "Player index whose Network Gamepad receiver port (base + player) should be probed. Default 0. Does not affect the other two channels.",
+                    "default": 0,
+                    "description": "Player index whose Network Gamepad port (base + player) is probed.",
                 },
             },
             "additionalProperties": False,
@@ -121,20 +98,21 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_get_status",
         description=(
-            "PURPOSE: Report whether RetroArch is currently playing or paused, plus the loaded system, game basename, and CRC32. "
-            "USAGE: Call after retroarch_ping to learn what (if anything) is loaded; before retroarch_pause_toggle to decide whether the toggle will pause or unpause; before retroarch_frame_advance (which only steps when paused); whenever you need to confirm the previous fire-and-forget control command (pause/reset/load_state) actually took effect. For RetroArch settings (paths, flags) use retroarch_get_config instead — this tool only reports run-state and the loaded ROM identity. "
-            "BEHAVIOR: No side effects — pure read of emulator status via the NCI's GET_STATUS command. Returns 'No content loaded' (state=contentless) when RetroArch is sitting at the menu with no ROM. Returns an error on UDP timeout (RetroArch not reachable). "
-            "RETURNS: When content is loaded: four lines 'State: playing|paused', 'System: SYSTEM_ID', 'Game: BASENAME', 'CRC32: HEX or (none reported)'. When no content: literal 'No content loaded'."
+            "Report emulator run state (playing/paused), system ID, game basename, and CRC32. "
+            "Call after retroarch_ping, before retroarch_pause_toggle or retroarch_frame_advance, "
+            "or to verify fire-and-forget control commands. For static settings use retroarch_get_config. "
+            "Pure read. Returns 4 lines ('State:', 'System:', 'Game:', 'CRC32:') or 'No content loaded'."
         ),
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_get_config",
         description=(
-            "PURPOSE: Read a single RetroArch configuration parameter by name via the NCI GET_CONFIG_PARAM command. "
-            "USAGE: Discover RetroArch's filesystem paths and selected settings without parsing retroarch.cfg yourself. For run-state (playing/paused, loaded ROM) use retroarch_get_status instead — this tool only reads static config. RetroArch whitelists which params are exposed; non-whitelisted names error even if they exist in retroarch.cfg. EXCEPTION: `screenshot_directory` is absent from the whitelist — this tool special-cases that name: it tries the NCI first, then falls back to deriving candidate paths from RetroArch's install-root sibling convention (the install root — parent of system_directory / savefile_directory / savestate_directory / log_dir — plus '/screenshots'), so usable candidate paths are returned even when the NCI can't answer. "
-            f"BEHAVIOR: No side effects — pure read. {NCI_TRANSPORT_NOTE} Errors if the param isn't in RetroArch's NCI whitelist, the value contains characters that break the line-based reply parser (rare — embedded newlines or null bytes), or the UDP query times out. "
-            "RETURNS: 'NAME = VALUE' where VALUE is the raw string as stored in retroarch.cfg (paths unquoted, booleans as 'true'/'false', integers as decimal)."
+            "Read a single whitelisted RetroArch config key via GET_CONFIG_PARAM. "
+            "For run state use retroarch_get_status. Pure read; non-whitelisted keys error (varies by build). "
+            "Special case: `screenshot_directory` is not whitelisted, so this tries NCI first and falls back to "
+            "deriving `<install_root>/screenshots` from sibling path keys. "
+            "Returns 'NAME = VALUE' (raw string from retroarch.cfg)."
         ),
         inputSchema={
             "type": "object",
@@ -144,12 +122,10 @@ TOOLS: list[types.Tool] = [
                     "type": "string",
                     "minLength": 1,
                     "description": (
-                        "Config key — same snake_case ASCII identifier RetroArch uses in retroarch.cfg, case-sensitive, no surrounding quotes. "
-                        "Path-class keys (return absolute paths on disk): `savefile_directory`, `savestate_directory`, `system_directory`, `cache_directory`, `log_dir`, `runtime_log_directory`, `core_assets_directory`. "
-                        "User-data keys: `netplay_nickname`. "
-                        "Toggle keys (return 'true' / 'false'): `video_fullscreen`, `video_vsync`, `audio_mute_enable`. "
-                        "The full whitelist varies per RetroArch build; if a key returns an error rather than a value, it's not exposed via the NCI on this build. "
-                        "Notable exclusion: `screenshot_directory` is absent from RetroArch's NCI whitelist — this tool special-cases that name and falls back to deriving candidate paths (install-root sibling convention: parent of system_directory etc. + '/screenshots'). Also no key for the currently-selected savestate slot — track that client-side via retroarch_state_slot_plus/minus."
+                        "Case-sensitive snake_case key from retroarch.cfg. Common keys: "
+                        "`savefile_directory`, `savestate_directory`, `system_directory`, `cache_directory`, "
+                        "`log_dir`, `runtime_log_directory`, `core_assets_directory`, `netplay_nickname`, "
+                        "`video_fullscreen`, `video_vsync`, `audio_mute_enable`, or `screenshot_directory` (fallback)."
                     ),
                 },
             },
@@ -162,10 +138,10 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_read_memory",
         description=(
-            "PURPOSE: Read up to 4096 bytes from emulated memory via the libretro core's system memory map (READ_CORE_MEMORY) and return them as a hex dump. "
-            "USAGE: Preferred memory-read tool when the loaded core advertises a memory map (most modern cores do). If it returns 'no memory map defined', fall back to retroarch_read_ram which uses the CHEEVOS address space. To poke a value back, pair with retroarch_write_memory at the same address. The classic two-snapshot RAM-hunt workflow uses this: snapshot before a known change, snapshot after, diff for matching deltas. Maximum 4096 bytes per call (NCI line-length limit); for larger reads, batch in 4 KiB chunks. "
-            f"BEHAVIOR: No side effects — pure read. {NCI_TRANSPORT_NOTE} Reads work whether emulation is paused or running. Returns an error if the loaded core doesn't expose a memory map ('no memory map defined'), the address is outside any core descriptor, length < 1, length > 4096, or the UDP query times out. RetroArch may return FEWER bytes than requested if the read crosses a memory-region boundary — the response reports the actual count.\n\n{MEMORY_API_NOTE}\n\n"
-            "RETURNS: Header line 'ADDR_HEX [N bytes]:' followed by space-separated 2-digit uppercase hex bytes."
+            "Read bytes via the libretro core system memory map (READ_CORE_MEMORY, preferred) as a hex dump. "
+            "Fall back to retroarch_read_ram on 'no memory map defined'. Chunk larger reads in 4096-byte batches. "
+            "Pure read; works paused or running. May return fewer bytes at a memory-region boundary. "
+            "Returns 'ADDR_HEX [N bytes]:\\nXX ...'."
         ),
         inputSchema={
             "type": "object",
@@ -175,21 +151,15 @@ TOOLS: list[types.Tool] = [
                     "type": "integer",
                     "minimum": 0,
                     "description": (
-                        "Starting address in the libretro core's system memory map (NOT the CHEEVOS "
-                        "address space — that's read_ram). Address layout depends on the loaded core: "
-                        "e.g. SNES WRAM is typically at 0x7E0000-0x7FFFFF, GBA EWRAM at 0x02000000-0x0203FFFF, "
-                        "Genesis 68K RAM at 0xFF0000-0xFFFFFF. Reads `length` consecutive bytes starting here."
+                        "Start address in core system memory map (not CHEEVOS), e.g. SNES WRAM 0x7E0000, "
+                        "GBA EWRAM 0x02000000, Genesis 68K RAM 0xFF0000."
                     ),
                 },
                 "length": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 4096,
-                    "description": (
-                        "Number of consecutive bytes to read (1-4096). Hard cap is RetroArch's NCI "
-                        "single-datagram size; chunk larger reads yourself. RetroArch may return fewer "
-                        "bytes if the read crosses a memory-region boundary in the core's descriptor list."
-                    ),
+                    "description": "Bytes to read (NCI single-datagram cap; may return fewer across region boundaries).",
                 },
             },
             "additionalProperties": False,
@@ -198,10 +168,10 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_read_ram",
         description=(
-            "PURPOSE: Read up to 4096 bytes from emulated memory via the achievement (CHEEVOS) address space (READ_CORE_RAM) and return them as a hex dump. "
-            "USAGE: Fallback memory-read tool — use when retroarch_read_memory returns 'no memory map defined' (older cores or those without an exposed system memory map can still respond to the older CHEEVOS read API). To poke back, pair with retroarch_write_ram at the same CHEEVOS address. Maximum 4096 bytes per call (NCI line-length limit). "
-            f"BEHAVIOR: No side effects — pure read. {NCI_TRANSPORT_NOTE} Reads work whether emulation is paused or running. Returns an error if the address is invalid for the CHEEVOS space, length < 1, length > 4096, or the UDP query times out. Like read_memory, RetroArch may return fewer bytes than requested at memory-region boundaries.\n\n{MEMORY_API_NOTE}\n\n"
-            "RETURNS: Header line 'ADDR_HEX [N bytes, CHEEVOS]:' followed by space-separated 2-digit uppercase hex bytes."
+            "Read bytes via the CHEEVOS address space (READ_CORE_RAM) as a hex dump. "
+            "Fallback when retroarch_read_memory returns 'no memory map defined'. "
+            "Pure read; works paused or running. May return fewer bytes at a memory-region boundary. "
+            "Returns 'ADDR_HEX [N bytes, CHEEVOS]:\\nXX ...'."
         ),
         inputSchema={
             "type": "object",
@@ -211,21 +181,15 @@ TOOLS: list[types.Tool] = [
                     "type": "integer",
                     "minimum": 0,
                     "description": (
-                        "Starting address in the CHEEVOS (achievements) address space — distinct from "
-                        "the libretro system memory map used by retroarch_read_memory. CHEEVOS addresses "
-                        "follow per-system conventions used by RetroAchievements (e.g. SNES CHEEVOS "
-                        "addresses for WRAM start at 0x000000, not the SNES system bus 0x7E0000). "
-                        "If unsure, retroarch_read_memory is usually the right starting point."
+                        "Start address in CHEEVOS space (not system bus), e.g. SNES WRAM starts at 0x000000 "
+                        "instead of 0x7E0000."
                     ),
                 },
                 "length": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 4096,
-                    "description": (
-                        "Number of consecutive bytes to read (1-4096). Hard cap is RetroArch's NCI "
-                        "single-datagram size. May return fewer bytes at region boundaries."
-                    ),
+                    "description": "Bytes to read (NCI single-datagram cap; may return fewer across region boundaries).",
                 },
             },
             "additionalProperties": False,
@@ -237,10 +201,11 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_write_memory",
         description=(
-            "PURPOSE: Write a byte sequence to emulated memory via the libretro core's system memory map (WRITE_CORE_MEMORY). "
-            "USAGE: Preferred memory-write tool when the loaded core advertises a memory map. Use for cheats, debug pokes, and game-state mutations (give a player N lives, unlock a flag, install a cheat table). If it returns 'no memory map defined', fall back to retroarch_write_ram. Maximum 4096 bytes per call (NCI line-length limit); for larger writes, batch in 4 KiB chunks. To establish a rollback point first, use retroarch_save_state_current. "
-            f"BEHAVIOR: DESTRUCTIVE: overwrites N bytes starting at `address` with no undo (snapshot via retroarch_save_state_current first if you need rollback). Disables RetroArch's hardcore mode for the rest of the session (RetroArch silently flips this flag when any memory-write NCI command is used). UNLIKE most NCI commands, this one DOES return a count — RetroArch replies with the number of bytes actually written, which may be less than requested if a read-only descriptor is hit mid-write (writes still apply up to that boundary). Direct memory write — bypasses MBC/mapper/DMA semantics. {NCI_TRANSPORT_NOTE} Returns an error if the loaded core doesn't expose a memory map, the address is invalid, the byte array is empty or > 4096, or the UDP query times out.\n\n{MEMORY_API_NOTE}\n\n"
-            "RETURNS: Single line 'Wrote N bytes → ADDR_HEX' where N is RetroArch's reported actual byte count."
+            "Write bytes via the libretro core system memory map (WRITE_CORE_MEMORY, preferred). "
+            "Fall back to retroarch_write_ram on 'no memory map defined'. "
+            "DESTRUCTIVE (no undo; save state first), disables hardcore mode for the session, and bypasses mapper/DMA logic. "
+            "Awaits and returns the actual written byte count (may stop short at a read-only region). "
+            "Returns 'Wrote N bytes → ADDR_HEX'."
         ),
         inputSchema={
             "type": "object",
@@ -249,22 +214,14 @@ TOOLS: list[types.Tool] = [
                 "address": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": (
-                        "Starting address in the libretro core's system memory map (NOT CHEEVOS space). "
-                        "Bytes are written sequentially address, address+1, ..., address+N-1."
-                    ),
+                    "description": "Start address in core system memory map (not CHEEVOS).",
                 },
                 "bytes": {
                     "type": "array",
                     "items": {"type": "integer", "minimum": 0, "maximum": 255},
                     "minItems": 1,
                     "maxItems": 4096,
-                    "description": (
-                        "Byte values to write, one per element (each 0-255). Length 1-4096 (hard cap "
-                        "from RetroArch's NCI single-datagram size). Written sequentially from `address`. "
-                        "If a read-only descriptor is encountered mid-array, the write stops at that "
-                        "boundary and the response reports how many bytes actually landed."
-                    ),
+                    "description": "Sequential byte values to write (stops at any read-only region boundary).",
                 },
             },
             "additionalProperties": False,
@@ -273,10 +230,11 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_write_ram",
         description=(
-            "PURPOSE: Write a byte sequence to emulated memory via the achievement (CHEEVOS) address space (WRITE_CORE_RAM). "
-            "USAGE: Fallback memory-write tool — use when retroarch_write_memory returns 'no memory map defined' or the core only supports the older CHEEVOS write API. Maximum 4096 bytes per call (NCI line-length limit). To verify the write landed (this command does NOT acknowledge — see BEHAVIOR), follow up with retroarch_read_ram at the same address. To establish a rollback point first, use retroarch_save_state_current. "
-            f"BEHAVIOR: DESTRUCTIVE: overwrites bytes starting at `address` with no undo (snapshot via retroarch_save_state_current first if you need rollback). Disables RetroArch's hardcore mode for the rest of the session. {FIRE_AND_FORGET_NOTE} This is the key behavioral difference vs retroarch_write_memory, which DOES return a count: write_ram has no way to report a partial write or a rejected address — the only way to verify is a follow-up retroarch_read_ram. Direct memory write — bypasses MBC/mapper/DMA semantics. {NCI_TRANSPORT_NOTE} Local input validation rejects empty arrays, > 4096 bytes, or values outside 0-255 before the UDP send.\n\n{MEMORY_API_NOTE}\n\n"
-            "RETURNS: Single line 'Wrote N bytes → ADDR_HEX (CHEEVOS, no ack)' where N is the array length you sent. The 'no ack' in the message is a reminder that RetroArch did not confirm the write."
+            "Write bytes via the CHEEVOS address space (WRITE_CORE_RAM). "
+            "Fallback when retroarch_write_memory returns 'no memory map defined'. "
+            "DESTRUCTIVE (no undo; save state first), disables hardcore mode for the session, and bypasses mapper/DMA logic. "
+            "Fire-and-forget (no ack): cannot detect partial or rejected writes—verify with retroarch_read_ram. "
+            "Returns 'Wrote N bytes → ADDR_HEX (CHEEVOS, no ack)'."
         ),
         inputSchema={
             "type": "object",
@@ -285,23 +243,14 @@ TOOLS: list[types.Tool] = [
                 "address": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": (
-                        "Starting address in the CHEEVOS (achievements) address space — distinct from "
-                        "the libretro system memory map used by retroarch_write_memory. See retroarch_read_ram "
-                        "for address-space caveats. Bytes are written sequentially address, address+1, ..."
-                    ),
+                    "description": "Start address in CHEEVOS space (not system bus; see retroarch_read_ram).",
                 },
                 "bytes": {
                     "type": "array",
                     "items": {"type": "integer", "minimum": 0, "maximum": 255},
                     "minItems": 1,
                     "maxItems": 4096,
-                    "description": (
-                        "Byte values to write, one per element (each 0-255). Length 1-4096 (hard cap "
-                        "from RetroArch's NCI single-datagram size). Written sequentially from `address`. "
-                        "Because RetroArch does not acknowledge this command, partial / rejected writes "
-                        "cannot be distinguished from successful ones at the protocol level."
-                    ),
+                    "description": "Sequential byte values to write.",
                 },
             },
             "additionalProperties": False,
@@ -313,50 +262,49 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_pause_toggle",
         description=(
-            "PURPOSE: Toggle RetroArch's pause state — pause if running, unpause if paused. "
-            "USAGE: RetroArch's NCI exposes ONLY a toggle, not separate pause/unpause commands. To reach a known state, call retroarch_get_status first to check `state: playing|paused`, then toggle if and only if you need to flip it. Use before a sequence of memory-inspect / write / screenshot calls when you need a stable game state across calls; pair with retroarch_frame_advance to step single frames without leaving pause. "
-            f"BEHAVIOR: Modifies emulator run state by flipping it. {FIRE_AND_FORGET_NOTE} Calling toggle when you don't know the current state will flip it to whichever state it ISN'T — confirm with retroarch_get_status before and after if it matters. {NCI_TRANSPORT_NOTE} "
-            "RETURNS: Single line 'Pause toggled' (this is a confirmation that the UDP datagram was sent, NOT that RetroArch received or acted on it)."
+            "Toggle RetroArch between playing and paused (NCI has no separate pause/unpause commands). "
+            "Check retroarch_get_status first to reach a known state, and before retroarch_frame_advance. "
+            "Fire-and-forget. Returns 'Pause toggled'."
         ),
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_frame_advance",
         description=(
-            "PURPOSE: Step emulation forward by exactly one frame. "
-            "USAGE: Use for frame-precise input automation, animation inspection, or letting the system initialize after a reset. ONLY effective while emulation is paused — RetroArch's FRAMEADVANCE is a no-op when running, so call retroarch_pause_toggle first (after checking retroarch_get_status to confirm you'll end up paused, not unpaused). For long jumps (thousands of frames) prefer retroarch_save_state_current / retroarch_load_state_current of a pre-prepared state — frame-by-frame stepping costs ~1 UDP round-trip per frame. "
-            f"BEHAVIOR: When paused, advances the emulator by exactly one frame and remains paused. When NOT paused, the command is silently ignored by RetroArch. {FIRE_AND_FORGET_NOTE} The new frame count is not reported — to verify progress, take screenshots before/after with retroarch_screenshot or read a known-changing memory value. {NCI_TRANSPORT_NOTE} "
-            "RETURNS: Single line 'Advanced one frame' (UDP-send confirmation only — does NOT confirm that RetroArch was paused or that the frame actually advanced)."
+            "Advance emulation by one frame and remain paused. "
+            "Only works while paused—silently ignored when running (check retroarch_get_status first). "
+            "For long skips, load a save state instead (~1 UDP send per frame). "
+            "Fire-and-forget; verify via screenshot or memory read. Returns 'Advanced one frame'."
         ),
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_reset",
         description=(
-            "PURPOSE: Soft-reset the running game — equivalent to pressing the console's reset button (NOT a power cycle). "
-            "USAGE: Use to start fresh from the game's reset vector. To return to a specific known-good point instead of boot, use retroarch_load_state_current or retroarch_load_state_slot with a previously saved state. Note this is a SOFT reset (button reset): RAM contents and any cart-internal state may persist depending on the system, unlike a true power cycle. "
-            f"BEHAVIOR: DESTRUCTIVE: triggers the loaded core's reset routine, which on most systems clears registers, resets the PC to the reset vector, and starts the boot sequence over. Unsaved game progress is lost. The loaded ROM stays loaded — only volatile state is affected. {FIRE_AND_FORGET_NOTE} To confirm the reset took, follow up with retroarch_get_status (state should still be 'playing') and/or a screenshot. {NCI_TRANSPORT_NOTE} "
-            "RETURNS: Single line 'Game reset' (UDP-send confirmation only — does NOT verify the reset executed)."
+            "Soft-reset the loaded game (console reset button, not a power cycle; RAM/cart state may persist). "
+            "DESTRUCTIVE to unsaved progress; ROM stays loaded. Use retroarch_load_state_* to return to a bookmark. "
+            "Fire-and-forget. Returns 'Game reset'."
         ),
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_screenshot",
         description=(
-            "PURPOSE: Capture a PNG screenshot of the current emulator display and return a capture ID for retrieving the image. "
-            "USAGE: Use to capture visible game state for inspection, sequence documentation, or to verify that a fire-and-forget control command (pause / reset / load_state / write) had a visible effect. To capture a specific game state, pause / advance frames / load state first to get the frame you want, then call this. The capture is asynchronous: this call returns a capture ID immediately — follow up with retroarch_screenshot_result(id=<capture ID>) to receive the image(s). "
-            f"BEHAVIOR: Sends the NCI SCREENSHOT command; RetroArch writes a timestamped PNG to its own configured screenshot directory (the NCI does not expose screenshot_directory — retroarch_get_config with name=screenshot_directory derives candidate paths via the install-root sibling convention). {FIRE_AND_FORGET_NOTE} The returned message confirms only that the SCREENSHOT command was sent, not that the file was actually written; the capture ID is held in the server's in-memory LRU cache (default 50 entries, relaxable via the RETROARCH_SCREENSHOT_ID_CACHE_LIMIT environment setting). {NCI_TRANSPORT_NOTE} "
-            "RETURNS: Single line containing the capture ID to pass to retroarch_screenshot_result."
+            "Trigger an asynchronous PNG screenshot via NCI SCREENSHOT and return a capture ID immediately. "
+            "Pass the ID to retroarch_screenshot_result to fetch the image(s). "
+            "IDs are kept in an in-memory LRU cache (default 50; RETROARCH_SCREENSHOT_ID_CACHE_LIMIT). "
+            "Fire-and-forget. Returns text containing the capture ID."
         ),
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_screenshot_result",
         description=(
-            "PURPOSE: Retrieve the screenshot image(s) produced by a prior retroarch_screenshot call, addressed by its capture ID. "
-            "USAGE: Call with the ID returned by retroarch_screenshot. The server looks up the capture timestamp from its in-memory cache, then matches image files written within ±3 seconds of that timestamp in RetroArch's screenshot directory (candidate paths derived via the install-root sibling convention, same as retroarch_get_config with name=screenshot_directory). A single match is returned as the result; several matches return the three closest to the capture timestamp. "
-            f"BEHAVIOR: Pure read — no side effects. Waits up to ~5 seconds for the asynchronous PNG write to land before giving up. Errors when the ID is unknown (recent IDs are listed in the error) or when no file matches the ±3-second window. {NCI_TRANSPORT_NOTE} "
-            "RETURNS: A text line listing the matched file path(s), followed by up to three PNG image content blocks (nearest to the capture timestamp first)."
+            "Fetch PNG screenshot(s) for a capture ID from retroarch_screenshot. "
+            "Reads local screenshot directories derived from sibling path keys, matching PNGs modified within "
+            "±3s of capture time (polls up to ~5s; returns up to 3 nearest images). Updates LRU recency; no emulator side effects. "
+            "Returns plain text (not an MCP error) listing the 5 most recent IDs if unknown or stating no file matched; "
+            "on match, returns a path summary followed by PNG image block(s)."
         ),
         inputSchema={
             "type": "object",
@@ -364,7 +312,7 @@ TOOLS: list[types.Tool] = [
             "properties": {
                 "id": {
                     "type": "string",
-                    "description": "Capture ID previously returned by retroarch_screenshot.",
+                    "description": "Capture ID returned by retroarch_screenshot.",
                 },
             },
             "additionalProperties": False,
@@ -373,10 +321,8 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_show_message",
         description=(
-            "PURPOSE: Display a single-line notification message overlaid on the RetroArch window (OSD). "
-            "USAGE: For in-emulator debug output, progress markers during long scripts, or text to a human watching the RetroArch window. Purely cosmetic — no effect on game state. The ONLY way to push agent-generated text onto the RetroArch display; there is no read-the-screen counterpart. "
-            f"BEHAVIOR: Renders the message in RetroArch's notification area for ~3 seconds (RetroArch's default notification timeout, configurable via the input_overlay_show_inputs_port setting family). Messages are NOT queued — rapid calls replace the previous message before users can read it. {FIRE_AND_FORGET_NOTE} {NCI_TRANSPORT_NOTE} "
-            "RETURNS: 'Showed: MESSAGE' echoing what was sent (UDP-send confirmation only — does NOT verify the overlay rendered)."
+            "Show a single-line OSD notification in the RetroArch window for ~3s (cosmetic only; no game-state effect). "
+            "Calls replace rather than queue. Fire-and-forget. Returns 'Showed: MESSAGE'."
         ),
         inputSchema={
             "type": "object",
@@ -386,11 +332,8 @@ TOOLS: list[types.Tool] = [
                     "type": "string",
                     "minLength": 1,
                     "description": (
-                        "UTF-8 message text. Spaces and most punctuation are preserved verbatim. "
-                        r"NEWLINES (\n / \r) TRUNCATE the message — the NCI protocol is line-terminated, so anything after the first newline is silently dropped on the wire. "
-                        "Keep messages to ONE LINE; recommended ≤80 chars to fit RetroArch's notification overlay without horizontal clipping (the exact width depends on the user's video resolution and font size). "
-                        "Consecutive calls REPLACE rather than queue, so use one message per logical event rather than emitting a stream of status updates. "
-                        "Special characters: percent-signs are safe (RetroArch does NOT printf-interpret the string), quotes are safe (no shell interpolation), but ASCII control bytes other than space are likely rendered as boxes or stripped."
+                        r"Single-line UTF-8 text (recommended ≤80 chars). Newlines (\n/\r) truncate the message "
+                        "on the wire; `%` and quotes are safe."
                     ),
                 },
             },
@@ -403,30 +346,30 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_save_state_current",
         description=(
-            "PURPOSE: Save the entire emulator state to RetroArch's currently-selected save slot (one of slots 0-9). "
-            "USAGE: Use as a rollback point before risky writes, to bookmark interesting game states, or to share repro states. RetroArch's NCI has NO 'save to slot N' command — to target a specific slot, you must first walk the slot pointer there with retroarch_state_slot_plus / retroarch_state_slot_minus, then call this. The current slot is RetroArch's internal state and is NOT reported back by the NCI, so if you don't track it yourself, observe the on-screen slot indicator after each plus/minus or use retroarch_show_message as a confirmation echo. The companion retroarch_load_state_current restores from the same slot. For path-based savestate I/O (no slots), there is no NCI equivalent — use the BizHawk or mGBA MCP servers instead. "
-            f"BEHAVIOR: DESTRUCTIVE TO TARGET SLOT FILE: overwrites whatever was previously in the currently-selected slot with no prompt or backup. The state file lands in RetroArch's configured `savestate_directory` (queryable via retroarch_get_config). State files are bound to the EXACT ROM and core version that produced them — loading on a different ROM or core typically fails. {FIRE_AND_FORGET_NOTE} To verify the save happened, retroarch_load_state_current it back and observe via memory-read or screenshot. {NCI_TRANSPORT_NOTE} "
-            "RETURNS: Single line 'Saved to current slot' (UDP-send confirmation only — does NOT verify the file was written, nor report which slot number it landed in)."
+            "Save emulator state to the currently-selected slot (0–9). "
+            "DESTRUCTIVE to that slot (no backup). Stored in `savestate_directory`; bound to the exact ROM and core version. "
+            "NCI cannot set or query the slot directly—walk there with retroarch_state_slot_plus/minus and track client-side. "
+            "Fire-and-forget. Returns 'Saved to current slot'."
         ),
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_load_state_current",
         description=(
-            "PURPOSE: Restore the emulator from RetroArch's currently-selected save slot (one of slots 0-9). "
-            "USAGE: Counterpart to retroarch_save_state_current. Use to undo a sequence of writes/inputs (the snapshot/experiment/restore workflow) or to start each tool-call sequence from a known baseline. Loads from whichever slot is currently selected (the same slot save_state_current would target). To load from a specific slot WITHOUT changing the current-slot pointer, use retroarch_load_state_slot instead — that's important if you're alternating between bookmarks. To start fresh from boot, use retroarch_reset. "
-            f"BEHAVIOR: DESTRUCTIVE TO LIVE STATE: replaces ALL current emulator state (RAM, registers, mapper, audio, framecount) with the slot file's contents. Anything not previously snapshotted is lost. The state file MUST come from the same ROM and same core version that produced it — loading mismatched files typically fails or destabilizes the core. {FIRE_AND_FORGET_NOTE} If the currently-selected slot has no saved state, RetroArch silently ignores the command — no error is raised. To verify the load happened, follow up with a memory-read or screenshot. {NCI_TRANSPORT_NOTE} "
-            "RETURNS: Single line 'Loaded from current slot' (UDP-send confirmation only — does NOT verify the slot existed or the load succeeded)."
+            "Load emulator state from the currently-selected slot (0–9). "
+            "DESTRUCTIVE to live state; must match ROM and core version. Silently ignored if the slot is empty. "
+            "Use retroarch_load_state_slot to load by number without moving the current-slot pointer. "
+            "Fire-and-forget. Returns 'Loaded from current slot'."
         ),
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_load_state_slot",
         description=(
-            "PURPOSE: Load state from an explicitly-named save slot number, without modifying RetroArch's currently-selected slot pointer. "
-            "USAGE: Use to load from a specific slot when you don't want to disturb the current-slot pointer (e.g. you're alternating between two bookmarks while keeping the 'live' slot for ongoing saves). For loading from the currently-selected slot, use retroarch_load_state_current — semantically distinct: this tool ignores the current-slot pointer entirely and addresses by number. Slots are numbered 0-9 by RetroArch convention. There is no `retroarch_save_state_slot` counterpart in the NCI — saving to a specific slot still requires walking the pointer with state_slot_plus/minus and then calling save_state_current. "
-            f"BEHAVIOR: DESTRUCTIVE TO LIVE STATE: replaces ALL current emulator state with the named slot's contents. Anything not previously snapshotted is lost. The state file MUST come from the same ROM and core version that produced it. {NCI_TRANSPORT_NOTE} UNLIKE most NCI control commands, LOAD_STATE_SLOT does send a reply (this client awaits it), so a UDP timeout will surface as an error here even though sibling load/save calls are fire-and-forget. If the named slot has no saved state, RetroArch's reply still indicates the command was processed — verify with a memory-read or screenshot. The current-slot pointer is unchanged after this call. "
-            "RETURNS: Single line 'Loaded from slot N' echoing the requested slot number."
+            "Load emulator state from an explicit slot number without changing the current-slot pointer "
+            "(no save_state_slot equivalent exists). DESTRUCTIVE to live state; must match ROM and core version. "
+            "Unlike sibling state commands, awaits a reply (UDP timeout raises); empty slots still report processed, "
+            "so verify via memory read or screenshot. Returns 'Loaded from slot N'."
         ),
         inputSchema={
             "type": "object",
@@ -435,13 +378,7 @@ TOOLS: list[types.Tool] = [
                 "slot": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": (
-                        "Save state slot number to load from. RetroArch's standard slot range is 0-9 "
-                        "(ten slots), but the NCI does not enforce a hard upper bound — slot numbers "
-                        "outside the configured range will simply find no file and silently no-op. "
-                        "This call does NOT change the currently-selected slot pointer (use "
-                        "retroarch_state_slot_plus / retroarch_state_slot_minus for that)."
-                    ),
+                    "description": "Slot number (standard range 0–9; out-of-range slots silently no-op). Does not change the current slot.",
                 },
             },
             "additionalProperties": False,
@@ -450,20 +387,18 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_state_slot_plus",
         description=(
-            "PURPOSE: Increment RetroArch's currently-selected save slot pointer by 1 (e.g. slot 3 → slot 4). "
-            "USAGE: Combine with retroarch_save_state_current or retroarch_load_state_current to target a specific slot — these tools always operate on the current slot, so to save TO slot 5 you must walk the pointer there first. Pair with retroarch_state_slot_minus to walk backwards. RetroArch's NCI exposes NO way to set the slot directly to N or to query the current slot number, so if you don't track it yourself you must walk from a known position (e.g. slot 0) or observe the on-screen indicator. For loading a specific slot WITHOUT changing the pointer, use retroarch_load_state_slot instead. "
-            f"BEHAVIOR: Mutates RetroArch's internal current-slot pointer (+1). Wraps or clamps per RetroArch's slot-cycling configuration (typically wraps at 9 → 0). {FIRE_AND_FORGET_NOTE} The new slot number is NOT reported back — track it client-side or watch the on-screen slot indicator. No effect on emulator memory / run state — only the slot pointer used by future save_state_current / load_state_current calls changes. {NCI_TRANSPORT_NOTE} "
-            "RETURNS: Single line 'Incremented current slot' (UDP-send confirmation only — does NOT report the new slot number)."
+            "Increment the current save-slot pointer (+1; typically wraps 9 → 0). "
+            "Only affects future save_state_current/load_state_current calls; NCI cannot report the new slot, "
+            "so track client-side or observe the OSD. Fire-and-forget. Returns 'Incremented current slot'."
         ),
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_state_slot_minus",
         description=(
-            "PURPOSE: Decrement RetroArch's currently-selected save slot pointer by 1 (e.g. slot 3 → slot 2). "
-            "USAGE: Counterpart to retroarch_state_slot_plus. Combine with retroarch_save_state_current or retroarch_load_state_current to target a lower-numbered slot — these tools always operate on the current slot. RetroArch's NCI exposes NO way to set the slot directly to N or to query the current slot number, so track it client-side or walk from a known position. For loading a specific slot WITHOUT changing the pointer, use retroarch_load_state_slot. "
-            f"BEHAVIOR: Mutates RetroArch's internal current-slot pointer (-1). Wraps or clamps per RetroArch's slot-cycling configuration (typically wraps at 0 → 9). {FIRE_AND_FORGET_NOTE} The new slot number is NOT reported back — track it client-side or watch the on-screen slot indicator. No effect on emulator memory / run state — only the slot pointer used by future save_state_current / load_state_current calls changes. {NCI_TRANSPORT_NOTE} "
-            "RETURNS: Single line 'Decremented current slot' (UDP-send confirmation only — does NOT report the new slot number)."
+            "Decrement the current save-slot pointer (-1; typically wraps 0 → 9). "
+            "Counterpart to retroarch_state_slot_plus; track client-side or observe the OSD. "
+            "Fire-and-forget. Returns 'Decremented current slot'."
         ),
         inputSchema={"type": "object", "properties": {}},
     ),
@@ -473,35 +408,18 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_input_press",
         description=(
-            "PURPOSE: Press (latch down) one or more RetroPad buttons for a player via RetroArch's Network Gamepad channel. "
-            "USAGE: The low-level press primitive. For a simple press-and-release use retroarch_input_tap instead. For frame-accurate scripting: pause first, call this for ONE button, then retroarch_frame_advance, repeating per change (see BEHAVIOR for why). Buttons follow libretro RetroPad naming — on PlayStation cores: b=Cross, a=Circle, y=Square, x=Triangle. "
-            f"BEHAVIOR: {RETROPAD_SEMANTICS_NOTE} {FIRE_AND_FORGET_NOTE.replace('NCI does NOT', 'Network Gamepad channel does NOT')} {RETROPAD_TRANSPORT_NOTE} "
-            "RETURNS: 'Pressed BUTTONS (player N)' — UDP-send confirmation only; verify effect via memory read or screenshot."
+            "Latch one or more RetroPad buttons down for a player. "
+            "Use retroarch_input_tap for simple presses; for frame-accurate input, pause and alternate one input call "
+            "with retroarch_frame_advance. Multiple buttons apply one per consecutive frame and remain held until released. "
+            "PlayStation mapping: b=Cross, a=Circle, y=Square, x=Triangle. "
+            "Fire-and-forget UDP. Returns 'Pressed BUTTONS (player N)'."
         ),
         inputSchema={
             "type": "object",
             "required": ["buttons"],
             "properties": {
-                "buttons": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "minItems": 1,
-                    "description": (
-                        f"RetroPad button names (case-insensitive): {BUTTON_NAME_LIST}. "
-                        "One datagram is sent per button; RetroArch applies one per emulated frame, "
-                        "so multiple buttons land on consecutive frames (all remain latched once applied)."
-                    ),
-                },
-                "player": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 20,
-                    "description": (
-                        "Player index, 0-based. Player N's receiver listens at base port + N "
-                        "(default 55400 + N) and must be individually enabled in RetroArch "
-                        "(network_remote_enable_user_p<N+1>). Default 0 (Player 1)."
-                    ),
-                },
+                "buttons": _BUTTONS_SCHEMA,
+                "player": _PLAYER_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -509,27 +427,15 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_input_release",
         description=(
-            "PURPOSE: Release (latch up) one or more previously pressed RetroPad buttons for a player. "
-            "USAGE: Counterpart to retroarch_input_press — every press must eventually be paired with a release (or retroarch_input_release_all), because the receiver latches state indefinitely. Releasing a button that is not pressed is harmless. "
-            f"BEHAVIOR: {RETROPAD_SEMANTICS_NOTE} {RETROPAD_TRANSPORT_NOTE} Fire-and-forget UDP — no acknowledgement. "
-            "RETURNS: 'Released BUTTONS (player N)' — UDP-send confirmation only."
+            "Release one or more latched RetroPad buttons for a player (harmless if not pressed). "
+            "Fire-and-forget UDP. Returns 'Released BUTTONS (player N)'."
         ),
         inputSchema={
             "type": "object",
             "required": ["buttons"],
             "properties": {
-                "buttons": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "minItems": 1,
-                    "description": f"RetroPad button names (case-insensitive): {BUTTON_NAME_LIST}.",
-                },
-                "player": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 20,
-                    "description": "Player index, 0-based (see retroarch_input_press). Default 0.",
-                },
+                "buttons": _BUTTONS_SCHEMA,
+                "player": _PLAYER_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -537,21 +443,15 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_input_release_all",
         description=(
-            "PURPOSE: Zero every button and both analog sticks for a player in a single packet — the input panic button. "
-            "USAGE: Use at the start and end of every scripted input session so no latched button leaks into or out of your script; also as recovery when you have lost track of which buttons are down. Unlike releasing 16 buttons individually (16 datagrams = 16 frames to drain), this clears everything in ONE datagram, applied on the next frame. "
-            "BEHAVIOR: Implementation detail worth knowing: RetroArch's receiver zeroes all input state for a player whenever it reads a datagram whose size is not exactly sizeof(struct remote_message) — this tool sends a deliberately undersized datagram to trigger exactly that. Documented receiver behavior in input/input_driver.c, stable across RetroArch releases, but it is technically a protocol edge case rather than a designed command. "
-            f"{RETROPAD_TRANSPORT_NOTE} Fire-and-forget UDP — no acknowledgement. "
-            "RETURNS: 'Released all input (player N)' — UDP-send confirmation only."
+            "Zero all buttons and both analog sticks for a player in one datagram (applied next frame; "
+            "faster than releasing buttons individually). Use at script start/end or for recovery. "
+            "Sends a deliberately undersized UDP packet triggering RetroArch's documented input-reset behavior. "
+            "Fire-and-forget UDP. Returns 'Released all input (player N)'."
         ),
         inputSchema={
             "type": "object",
             "properties": {
-                "player": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 20,
-                    "description": "Player index, 0-based (see retroarch_input_press). Default 0.",
-                },
+                "player": _PLAYER_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -559,10 +459,9 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_input_set_analog",
         description=(
-            "PURPOSE: Set one analog stick's X/Y position for a player (values persist until changed). "
-            "USAGE: For analog movement, camera control, or pressure-sensitive navigation on cores that read analog sticks. Values are int16: -32768 (full left/up) to 32767 (full right/down), 0,0 = centered. Like buttons, analog state LATCHES — recenter with (0, 0) or retroarch_input_release_all when done. Sends two datagrams (X then Y), which the receiver applies over two consecutive frames. "
-            f"BEHAVIOR: {RETROPAD_SEMANTICS_NOTE} {RETROPAD_TRANSPORT_NOTE} Fire-and-forget UDP — no acknowledgement. "
-            "RETURNS: 'Analog STICK set to (X, Y) (player N)' — UDP-send confirmation only."
+            "Set one analog stick's X/Y position (latches until changed; recenter with (0, 0) or retroarch_input_release_all). "
+            "Sends two datagrams (X then Y) applied on consecutive frames. "
+            "Fire-and-forget UDP. Returns 'Analog STICK set to (X, Y) (player N)'."
         ),
         inputSchema={
             "type": "object",
@@ -571,26 +470,21 @@ TOOLS: list[types.Tool] = [
                 "stick": {
                     "type": "string",
                     "enum": ["left", "right"],
-                    "description": "Which analog stick to set.",
+                    "description": "Analog stick to set.",
                 },
                 "x": {
                     "type": "integer",
                     "minimum": -32768,
                     "maximum": 32767,
-                    "description": "Horizontal axis: -32768 = full left, 0 = centered, 32767 = full right.",
+                    "description": "Horizontal axis: -32768=left, 0=center, 32767=right.",
                 },
                 "y": {
                     "type": "integer",
                     "minimum": -32768,
                     "maximum": 32767,
-                    "description": "Vertical axis: -32768 = full up, 0 = centered, 32767 = full down.",
+                    "description": "Vertical axis: -32768=up, 0=center, 32767=down.",
                 },
-                "player": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 20,
-                    "description": "Player index, 0-based (see retroarch_input_press). Default 0.",
-                },
+                "player": _PLAYER_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -598,37 +492,24 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_input_tap",
         description=(
-            "PURPOSE: Press buttons, hold them for a duration, then release them — the everyday building block for menu navigation and normal play. "
-            "USAGE: Use while emulation is RUNNING (state 'playing' per retroarch_get_status). The default 100 ms hold spans ~6 frames at 60 fps, comfortably above the one-datagram-per-frame application delay and typical game input-polling windows. For frame-accurate work while PAUSED, do not use this tool — compose retroarch_input_press / retroarch_frame_advance / retroarch_input_release manually, because this tool's hold is wall-clock and a paused emulator never samples it. "
-            f"BEHAVIOR: Sends press datagrams, waits hold_ms of wall-clock time, sends release datagrams. Multiple buttons latch over consecutive frames (see below), so a two-button chord is fully held only from the second frame of the hold window onward. {RETROPAD_SEMANTICS_NOTE} {RETROPAD_TRANSPORT_NOTE} "
-            "RETURNS: 'Tapped BUTTONS for HOLDms (player N)' after the release datagrams are sent."
+            "Press buttons, hold for hold_ms of wall-clock time, then release—for normal play while RUNNING. "
+            "Do not use while paused (compose press/frame_advance/release instead). "
+            "Multi-button chords apply one per frame, so all buttons are held only after the first N-1 frames. "
+            "Fire-and-forget UDP. Returns 'Tapped BUTTONS for HOLDms (player N)'."
         ),
         inputSchema={
             "type": "object",
             "required": ["buttons"],
             "properties": {
-                "buttons": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "minItems": 1,
-                    "description": f"RetroPad button names (case-insensitive): {BUTTON_NAME_LIST}.",
-                },
+                "buttons": _BUTTONS_SCHEMA,
                 "hold_ms": {
                     "type": "integer",
                     "minimum": 16,
                     "maximum": 5000,
-                    "description": (
-                        "Wall-clock hold duration in milliseconds. Default 100 (~6 frames at 60 fps). "
-                        "Minimum 16 (~1 frame); values under ~50 ms risk the game's input poll missing "
-                        "the press entirely on cores that debounce."
-                    ),
+                    "default": 100,
+                    "description": "Wall-clock hold in ms (~6 frames at 60 fps; <50 ms risks missed polls).",
                 },
-                "player": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 20,
-                    "description": "Player index, 0-based (see retroarch_input_press). Default 0.",
-                },
+                "player": _PLAYER_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -639,20 +520,19 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_native_list_tools",
         description=(
-            "PURPOSE: List the tool surface of RetroArch's built-in (native) MCP server — the HTTP channel on port 55357 that exposes every network command as an MCP tool. "
-            "USAGE: Discovery half of the native-MCP bridge: the built-in server is the source of truth for its own surface (the nightly builds ship ~32 tools — GET_STATUS, GET_FRAME, SCREENSHOT, STATE, RUN_FRAMES, PRESS, RUN_UNTIL, STEPS, WATCH, LOAD_CONTENT, ...), so call this first to see the exact names and inputSchemas, then invoke one via retroarch_native_call. The curated retroarch_* tools go through the UDP NCI channel with hand-written schemas; this pair bridges the server's own dynamic surface as-is. "
-            "BEHAVIOR: No side effects — pure read (a tools/list JSON-RPC request over the Streamable HTTP transport). Errors when the server is unreachable (nightly build with Settings > Network > MCP Server enabled), or when the bearer token is missing/invalid — the server answers HTTP 401 in that case; RetroArch keeps the real token in the OS keychain (never in retroarch.cfg), so supply it to this server process via RETROARCH_NATIVE_MCP_TOKEN. "
-            "RETURNS: One block per server tool: its name, description, and (when present) its inputSchema as JSON."
+            "List tools and inputSchemas exposed by RetroArch's built-in MCP server (nightly builds, ~32 tools). "
+            "Call before retroarch_native_call. Pure read; fails if disabled/unreachable or on HTTP 401 "
+            "(missing/invalid RETROARCH_NATIVE_MCP_TOKEN). Returns each tool's name, description, and JSON inputSchema."
         ),
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_native_call",
         description=(
-            "PURPOSE: Invoke one tool on RetroArch's built-in (native) MCP server by name, passing its arguments through verbatim. "
-            "USAGE: Execution half of the native-MCP bridge: call retroarch_native_list_tools first to discover the exact tool names and their typed inputSchemas, then call this with the tool name and a matching arguments object. Prefer the curated retroarch_* tools for everyday use — they carry hand-written schemas and document the NCI fire-and-forget semantics; this bridge is for reaching the server's full surface as-is. "
-            "BEHAVIOR: Forwards a tools/call JSON-RPC request over the Streamable HTTP transport. Transport-level failures raise (unreachable port, or HTTP 401 for a missing/bogus bearer token — see retroarch_native_list_tools for where the token comes from); tool-level failures come back as the server's own isError content and are reported rather than raised. "
-            "RETURNS: The server's tools/call result content — text and/or image blocks (SCREENSHOT and GET_FRAME answer with inline PNGs); when the tool itself failed, an isError note precedes the server's message."
+            "Invoke a tool on RetroArch's built-in MCP server by exact name, forwarding arguments verbatim. "
+            "Call retroarch_native_list_tools first; prefer curated retroarch_* tools when available. "
+            "Transport/HTTP 401 errors raise; tool-level failures return with an '[isError]' prefix. "
+            "Returns text and/or image blocks (e.g. inline PNGs)."
         ),
         inputSchema={
             "type": "object",
@@ -661,11 +541,11 @@ TOOLS: list[types.Tool] = [
                 "name": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Exact tool name as reported by retroarch_native_list_tools (e.g. 'GET_STATUS'). Case-sensitive — copy it from the listing.",
+                    "description": "Exact case-sensitive tool name from retroarch_native_list_tools (e.g. 'GET_STATUS').",
                 },
                 "arguments": {
                     "type": "object",
-                    "description": "Argument object matching the tool's inputSchema from the listing. Omit for tools that take no arguments.",
+                    "description": "Arguments matching the tool's inputSchema (omit if none).",
                 },
             },
             "additionalProperties": False,

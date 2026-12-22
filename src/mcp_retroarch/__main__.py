@@ -7,7 +7,7 @@ from mcp_retroarch import __version__
 from mcp_retroarch.native_mcp import NativeMCPClient
 from mcp_retroarch.retroarch import RetroArchClient
 from mcp_retroarch.retropad import RetropadClient
-from mcp_retroarch.tools import register_tools
+from mcp_retroarch.tools import SERVER_INSTRUCTIONS, register_tools
 
 
 async def _run() -> None:
@@ -27,7 +27,7 @@ async def _run() -> None:
     pad = RetropadClient(host=retropad_host, base_port=retropad_base_port)
     native = NativeMCPClient(host=native_mcp_host, port=native_mcp_port, token=native_mcp_token)
 
-    server = Server("mcp-retroarch")
+    server = Server("mcp-retroarch", instructions=SERVER_INSTRUCTIONS)
     register_tools(server, ra, pad, native)
 
     async def _probe() -> None:
