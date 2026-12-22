@@ -98,6 +98,26 @@ If installed via `uv tool install`:
 }
 ```
 
+If running from local source:
+
+```json
+{
+  "mcpServers": {
+    "retroarch": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/path/to/mcp-retroarch",
+        "mcp-retroarch"
+      ]
+    }
+  }
+}
+```
+
+Add `"--no-sync"` after `"run"` to skip dependency sync checks on startup. On Windows, use forward slashes (e.g. `D:/path/to/mcp-retroarch`) to avoid escaping backslashes.
+
 ## Environment variables
 
 | Variable | Default | Description |
