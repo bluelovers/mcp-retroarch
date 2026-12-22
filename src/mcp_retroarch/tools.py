@@ -776,7 +776,8 @@ async def _input_reply(
     if not _input_capture_frame_requested(arguments):
         return blocks
     try:
-        return [*blocks, *_get_frame_response(native, ra)]
+        frame_blocks = await _get_frame_response(native, ra)
+        return [*blocks, *frame_blocks]
     except (OSError, TimeoutError, RuntimeError, ValueError):
         return blocks
 
