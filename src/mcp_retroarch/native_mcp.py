@@ -58,6 +58,20 @@ from typing import Any
 NATIVE_MCP_PROTOCOL_VERSION = "2026-07-28"
 
 
+class NativeMCPHTTPError(RuntimeError):
+    """A non-2xx HTTP answer from the built-in MCP server.
+
+    Subclasses RuntimeError so plain `except RuntimeError` callers keep
+    working; the `code` attribute exists so a connectivity probe can
+    separate the documented 401 shape (missing/bogus bearer token — the
+    port IS open) from other server-side failures.
+    """
+
+    def __init__(self, code: int, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
 def _unwrap_jsonrpc(raw: bytes, content_type: str) -> Any:
     """Extract the JSON-RPC response object from an HTTP 200 body.
 
@@ -154,12 +168,13 @@ class NativeMCPClient:
             # HTTPError subclasses URLError — it must be caught first.
             # The empty-body 401 is the documented missing/bogus-token shape.
             if err.code == 401:
-                raise RuntimeError(
+                raise NativeMCPHTTPError(
+                    401,
                     "the built-in MCP server answered HTTP 401: the bearer token is missing "
                     "or invalid — RetroArch generates it on first start and keeps it in the "
-                    "OS keychain (never in retroarch.cfg)"
+                    "OS keychain (never in retroarch.cfg)",
                 ) from None
-            raise RuntimeError(f"the built-in MCP server answered HTTP {err.code}: {err.reason}") from None
+            raise NativeMCPHTTPError(err.code, f"the built-in MCP server answered HTTP {err.code}: {err.reason}") from None
         except urllib.error.URLError as err:
             raise OSError(
                 f"cannot reach the built-in MCP server at {self.describe_target()} — "

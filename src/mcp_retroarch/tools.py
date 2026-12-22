@@ -3,17 +3,18 @@ from __future__ import annotations
 import asyncio
 import base64
 import datetime
+import json
+import mcp.types as types
 import os
 import time
 import uuid
 from collections import OrderedDict
-from typing import Any
-
-import mcp.types as types
 from mcp.server.lowlevel import Server
-
+from mcp_retroarch.native_mcp import NativeMCPClient
+from mcp_retroarch.probe import format_probe_report, probe_all
 from mcp_retroarch.retroarch import RetroArchClient
 from mcp_retroarch.retropad import BUTTON_IDS, RetropadClient
+from typing import Any
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Tool descriptions are written to the TDQS rubric (Glama's Tool Definition
@@ -95,6 +96,27 @@ TOOLS: list[types.Tool] = [
             "RETURNS: Single line 'OK — RetroArch VERSION', e.g. 'OK — RetroArch 1.20.0'."
         ),
         inputSchema={"type": "object", "properties": {}},
+    ),
+    types.Tool(
+        name="retroarch_probe",
+        description=(
+            "PURPOSE: Probe all three RetroArch network channels at once — NCI UDP (55355), Network Gamepad UDP (55400 + player), and the built-in MCP server HTTP (55357) — and report a semantic status per channel rather than one up/down verdict. "
+            "USAGE: Call when a tool call fails and you need to know WHICH interface is down, or to diagnose connectivity before issuing other tool calls. The status levels carry distinctions a plain ping can't: 'open_unauthorized' means the HTTP port IS open but the bearer token is missing/invalid (RetroArch generates the real token on first start and keeps it in the OS keychain — supply it to this server process via RETROARCH_NATIVE_MCP_TOKEN), while 'closed' means nothing answered (connection refused / UDP timeout). The two UDP channels have no credential, so they only ever report open or closed. "
+            f"BEHAVIOR: No side effects on emulator state — pure probe. {NCI_TRANSPORT_NOTE} The NCI probe is a real VERSION query; the Network Gamepad probe sends one deliberately undersized UDP datagram to the receiver port, which per the receiver's documented behavior zeroes that player's input state (a no-op when nothing is latched); the HTTP probe is a read-only tools/list request. All three run concurrently, so the call takes as long as the slowest channel (bounded by the clients' ~5s timeouts). "
+            "RETURNS: A text report with one block per channel: '[status] CHANNEL — target' plus an indented detail line explaining the verdict (e.g. the RetroArch version from the NCI reply, or the HTTP semantics behind an open_unauthorized)."
+        ),
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "player": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 20,
+                    "description": "Player index whose Network Gamepad receiver port (base + player) should be probed. Default 0. Does not affect the other two channels.",
+                },
+            },
+            "additionalProperties": False,
+        },
     ),
     types.Tool(
         name="retroarch_get_status",
@@ -611,6 +633,44 @@ TOOLS: list[types.Tool] = [
             "additionalProperties": False,
         },
     ),
+
+    # ── Built-in MCP server bridge (native HTTP channel) ──────────────────
+
+    types.Tool(
+        name="retroarch_native_list_tools",
+        description=(
+            "PURPOSE: List the tool surface of RetroArch's built-in (native) MCP server — the HTTP channel on port 55357 that exposes every network command as an MCP tool. "
+            "USAGE: Discovery half of the native-MCP bridge: the built-in server is the source of truth for its own surface (the nightly builds ship ~32 tools — GET_STATUS, GET_FRAME, SCREENSHOT, STATE, RUN_FRAMES, PRESS, RUN_UNTIL, STEPS, WATCH, LOAD_CONTENT, ...), so call this first to see the exact names and inputSchemas, then invoke one via retroarch_native_call. The curated retroarch_* tools go through the UDP NCI channel with hand-written schemas; this pair bridges the server's own dynamic surface as-is. "
+            "BEHAVIOR: No side effects — pure read (a tools/list JSON-RPC request over the Streamable HTTP transport). Errors when the server is unreachable (nightly build with Settings > Network > MCP Server enabled), or when the bearer token is missing/invalid — the server answers HTTP 401 in that case; RetroArch keeps the real token in the OS keychain (never in retroarch.cfg), so supply it to this server process via RETROARCH_NATIVE_MCP_TOKEN. "
+            "RETURNS: One block per server tool: its name, description, and (when present) its inputSchema as JSON."
+        ),
+        inputSchema={"type": "object", "properties": {}},
+    ),
+    types.Tool(
+        name="retroarch_native_call",
+        description=(
+            "PURPOSE: Invoke one tool on RetroArch's built-in (native) MCP server by name, passing its arguments through verbatim. "
+            "USAGE: Execution half of the native-MCP bridge: call retroarch_native_list_tools first to discover the exact tool names and their typed inputSchemas, then call this with the tool name and a matching arguments object. Prefer the curated retroarch_* tools for everyday use — they carry hand-written schemas and document the NCI fire-and-forget semantics; this bridge is for reaching the server's full surface as-is. "
+            "BEHAVIOR: Forwards a tools/call JSON-RPC request over the Streamable HTTP transport. Transport-level failures raise (unreachable port, or HTTP 401 for a missing/bogus bearer token — see retroarch_native_list_tools for where the token comes from); tool-level failures come back as the server's own isError content and are reported rather than raised. "
+            "RETURNS: The server's tools/call result content — text and/or image blocks (SCREENSHOT and GET_FRAME answer with inline PNGs); when the tool itself failed, an isError note precedes the server's message."
+        ),
+        inputSchema={
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Exact tool name as reported by retroarch_native_list_tools (e.g. 'GET_STATUS'). Case-sensitive — copy it from the listing.",
+                },
+                "arguments": {
+                    "type": "object",
+                    "description": "Argument object matching the tool's inputSchema from the listing. Omit for tools that take no arguments.",
+                },
+            },
+            "additionalProperties": False,
+        },
+    ),
 ]
 
 
@@ -794,7 +854,40 @@ async def _screenshot_result_response(ra: RetroArchClient, capture_id: str) -> l
     return blocks
 
 
-def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient) -> None:
+def _native_result_blocks(result: dict[str, Any]) -> list[types.ContentBlock]:
+    """Convert the built-in MCP server's raw tools/call result (plain JSON
+    from the HTTP transport) into this server's content blocks.
+
+    The server's text/image blocks map 1:1; an unrecognized block shape is
+    surfaced as JSON text so no payload is silently dropped, and an isError
+    result gets a leading note so a tool-level failure can't pass as success.
+    """
+    blocks: list[types.ContentBlock] = []
+    for block in result.get("content") or []:
+        if block.get("type") == "image":
+            blocks.append(
+                types.ImageContent(
+                    type="image",
+                    data=block.get("data", ""),
+                    mimeType=block.get("mimeType", "image/png"),
+                )
+            )
+        elif block.get("type") == "text":
+            blocks.append(types.TextContent(type="text", text=block.get("text", "")))
+        else:
+            blocks.append(types.TextContent(type="text", text=json.dumps(block, ensure_ascii=False)))
+    if result.get("isError"):
+        blocks.insert(
+            0,
+            types.TextContent(
+                type="text",
+                text="[isError] the built-in MCP server reported a tool-level failure — the server's message follows",
+            ),
+        )
+    return blocks or _ok(f"the built-in MCP server returned no content: {json.dumps(result, ensure_ascii=False)}")
+
+
+def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient, native: NativeMCPClient) -> None:
     @server.list_tools()
     async def list_tools() -> list[types.Tool]:
         return TOOLS
@@ -807,6 +900,11 @@ def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient) -> 
             case "retroarch_ping":
                 v = await ra.get_version()
                 return _ok(f"OK — RetroArch {v}")
+
+            case "retroarch_probe":
+                player = int(p.get("player", 0))
+                probes = await probe_all(ra, pad, native, player)
+                return _ok(format_probe_report(probes))
 
             case "retroarch_get_status":
                 s = await ra.get_status()
@@ -920,6 +1018,26 @@ def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient) -> 
                 await asyncio.sleep(hold_ms / 1000)
                 await pad.release_buttons(buttons, player)
                 return _ok(f"Tapped {'+'.join(buttons)} for {hold_ms}ms (player {player})")
+
+            case "retroarch_native_list_tools":
+                surface = await native.list_tools()
+                if not surface:
+                    return _ok("the built-in MCP server reported an empty tool surface")
+                lines: list[str] = []
+                for tool in surface:
+                    entry = f"  {tool.get('name', '?')}"
+                    desc = (tool.get("description") or "").strip()
+                    if desc:
+                        entry += f" — {desc}"
+                    schema = tool.get("inputSchema")
+                    if schema is not None:
+                        entry += f"\n    inputSchema: {json.dumps(schema, ensure_ascii=False)}"
+                    lines.append(entry)
+                return _ok(f"built-in MCP server tool surface ({len(surface)} tools):\n" + "\n".join(lines))
+
+            case "retroarch_native_call":
+                result = await native.call_tool(p["name"], p.get("arguments"))
+                return _native_result_blocks(result)
 
             case _:
                 raise ValueError(f"Unknown tool: {name}")

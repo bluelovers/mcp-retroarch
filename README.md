@@ -102,10 +102,13 @@ If installed via `uv tool install`:
 
 | Variable | Default | Description |
 |---|---|---|
-| `RETROARCH_HOST` | `127.0.0.1` | RetroArch host for both NCI and RetroPad |
+| `RETROARCH_HOST` | `127.0.0.1` | RetroArch host for all three channels (NCI, RetroPad, built-in MCP server) |
 | `RETROARCH_PORT` | `55355` | NCI UDP port (`network_cmd_port`) |
 | `RETROARCH_RETROPAD_HOST` | `$RETROARCH_HOST` | Override host for Network Gamepad only |
 | `RETROARCH_RETROPAD_BASE_PORT` | `55400` | Base port for Network Gamepad (`network_remote_base_port`); player N listens at base + N |
+| `RETROARCH_NATIVE_MCP_HOST` | `$RETROARCH_HOST` | Override host for the built-in MCP server (HTTP) only |
+| `RETROARCH_NATIVE_MCP_PORT` | `55357` | TCP port for the built-in MCP server (`mcp_server_port`) |
+| `RETROARCH_NATIVE_MCP_TOKEN` | (unset) | Bearer token for the built-in MCP server — RetroArch generates it on first start and keeps it in the OS keychain, never in `retroarch.cfg`; unset means the server answers HTTP 401 (`retroarch_probe` reports that channel as `open_unauthorized`) |
 | `RETROARCH_SCREENSHOT_ID_CACHE_LIMIT` | `50` | Max screenshot capture IDs kept in the server's LRU cache (`retroarch_screenshot` → `retroarch_screenshot_result`) |
 
 ## Tools
@@ -115,6 +118,7 @@ If installed via `uv tool install`:
 | Tool | Description |
 |---|---|
 | `retroarch_ping` | Verify NCI connectivity; returns RetroArch version |
+| `retroarch_probe` | Probe all three channels (NCI UDP / Network Gamepad UDP / built-in MCP HTTP) with semantic per-channel status — distinguishes open, open-but-unauthorized (HTTP 401), and closed |
 | `retroarch_get_status` | Report playing/paused state, loaded system, game, and CRC32 |
 | `retroarch_get_config` | Read a single RetroArch config parameter by name |
 
@@ -160,6 +164,17 @@ If installed via `uv tool install`:
 Valid RetroPad button names: `b`, `y`, `select`, `start`, `up`, `down`, `left`, `right`, `a`, `x`, `l`, `r`, `l2`, `r2`, `l3`, `r3`.
 
 On PlayStation cores: `b`=Cross, `a`=Circle, `y`=Square, `x`=Triangle.
+
+### Built-in MCP server bridge (nightly builds)
+
+RetroArch's nightly Windows builds ship a built-in MCP server (Settings > Network > MCP Server, TCP port 55357) that exposes every network command as an MCP tool of its own. The bridge tools below proxy that dynamic surface as-is:
+
+| Tool | Description |
+|---|---|
+| `retroarch_native_list_tools` | List the built-in MCP server's tool surface (names, descriptions, inputSchemas) |
+| `retroarch_native_call` | Invoke one built-in MCP server tool by name with an arguments object |
+
+Both require the bearer token via `RETROARCH_NATIVE_MCP_TOKEN` (see the environment variables table); without it the server answers HTTP 401.
 
 See [`docs/RECIPES.md`](docs/RECIPES.md) for usage patterns.
 
