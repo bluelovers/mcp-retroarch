@@ -1,0 +1,210 @@
+# Bridge client for RetroArch's built-in ("native") MCP server
+# ─────────────────────────────────────────────────────────────
+# The nightly Windows builds ship a built-in MCP server
+# (network/mcp_server.c) that exposes every network command as an MCP
+# tool — a second command interface beside UDP NCI and stdin. This module
+# is that server's bridge client: the HTTP side an MCP caller uses to
+# drive a running RetroArch. Documented in
+# docs/retroarch-nightly-native-mcp/capabilities.md.
+#
+# Wire format (Streamable HTTP transport):
+#   POST http://127.0.0.1:55357/mcp        (mcp_server_port)
+#     Content-Type: application/json
+#     Accept: application/json, text/event-stream
+#     Authorization: Bearer <token>         (generated on first start,
+#                                            kept in the OS keychain,
+#                                            never in retroarch.cfg)
+#     MCP-Protocol-Version: 2026-07-28     (must match params._meta)
+#
+#   Bodies are JSON-RPC 2.0. The 2026-07-28 revision is stateless: every
+#   request names its protocol version in params._meta (under the
+#   MCP-standard `protocolVersion` key), so there is no initialize
+#   handshake and no session to track — each POST stands on its own.
+#   Older revisions (2025-11-25 and earlier) open with `initialize`;
+#   this client targets the current stateless revision only.
+#
+#   A request without the bearer token — or with a bogus one — answers
+#   HTTP 401 with an empty body; with the real token, HTTP 200. A 200
+#   body may arrive as application/json or as text/event-stream frames;
+#   both carry the same JSON-RPC object (_unwrap_jsonrpc handles both).
+#
+# The server is off by default: Settings > Network > MCP Server
+# (mcp_server_enable / mcp_server_port / mcp_server_token). Supply the
+# keychain-held token to the client from wherever the deployment keeps it.
+#
+# Two contrasts with the sibling UDP clients are deliberate:
+#   * No serialization (unlike retroarch.py) — each HTTP POST is a
+#     self-contained request/response, so concurrent calls need no lock.
+#   * No hand-parsed protocol (unlike both UDP clients) — the server's
+#     tools/list is the source of truth for its tool surface and each
+#     tool's typed inputSchema, so this client only bridges transport and
+#     JSON-RPC framing.
+#
+# A stdio transport also exists (launch RetroArch with --mcp-stdio;
+# newline-delimited JSON-RPC on stdin/stdout, no token needed), but those
+# pipes belong to the process that starts RetroArch — an external bridge
+# client uses the HTTP transport.
+
+import asyncio
+import json
+import urllib.error
+import urllib.request
+from typing import Any
+
+# The protocol revision the built-in server's stateless transport expects:
+# every request names it in params._meta, and the MCP-Protocol-Version
+# header must match. Older revisions (2025-11-25 and earlier) use an
+# initialize handshake this client does not implement.
+NATIVE_MCP_PROTOCOL_VERSION = "2026-07-28"
+
+
+def _unwrap_jsonrpc(raw: bytes, content_type: str) -> Any:
+    """Extract the JSON-RPC response object from an HTTP 200 body.
+
+    The Streamable HTTP transport may answer with application/json or with
+    text/event-stream frames; for a stateless single request both carry the
+    one JSON-RPC response object.
+    """
+    if "text/event-stream" not in content_type:
+        return json.loads(raw)
+    # SSE: keep the last data frame that parses as JSON — a stateless
+    # request's single response is the final frame.
+    response: Any = None
+    for line in raw.decode("utf-8", "replace").splitlines():
+        if not line.startswith("data:"):
+            continue
+        try:
+            response = json.loads(line[len("data:"):].strip())
+        except json.JSONDecodeError:
+            continue
+    if response is None:
+        raise ValueError("the built-in MCP server's event stream carried no JSON-RPC payload")
+    return response
+
+
+class NativeMCPClient:
+    """Async bridge client for RetroArch's built-in MCP server (Streamable HTTP)."""
+
+    def __init__(
+        self,
+        host: str = "127.0.0.1",
+        port: int = 55357,
+        token: str | None = None,
+        timeout: float = 5.0,
+    ) -> None:
+        self.host = host
+        self.port = port
+        self.token = token
+        self.timeout = timeout
+        self._rpc_id = 0
+
+    def describe_target(self) -> str:
+        return f"http {self.host}:{self.port}/mcp"
+
+    # ── JSON-RPC transport ────────────────────────────────────────────────
+
+    def _headers(self) -> dict[str, str]:
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+            # Must match the protocol version named in params._meta.
+            "MCP-Protocol-Version": NATIVE_MCP_PROTOCOL_VERSION,
+        }
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        return headers
+
+    def _encode_request(self, method: str, params: dict[str, Any]) -> bytes:
+        self._rpc_id += 1
+        return json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": self._rpc_id,
+                "method": method,
+                "params": {
+                    # The stateless revision names its protocol version in
+                    # params._meta on every request — no handshake needed.
+                    "_meta": {"protocolVersion": NATIVE_MCP_PROTOCOL_VERSION},
+                    **params,
+                },
+            }
+        ).encode()
+
+    def _send_sync(self, body: bytes) -> tuple[bytes, str]:
+        req = urllib.request.Request(
+            f"http://{self.host}:{self.port}/mcp",
+            data=body,
+            headers=self._headers(),
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            return resp.read(), resp.headers.get("Content-Type", "")
+
+    async def _request(self, method: str, params: dict[str, Any]) -> Any:
+        body = self._encode_request(method, params)
+        try:
+            raw, content_type = await asyncio.to_thread(self._send_sync, body)
+        except TimeoutError as err:
+            raise TimeoutError(
+                f'RetroArch built-in MCP request "{method}" timed out after {self.timeout}s '
+                "— is RetroArch (nightly) running with the MCP server enabled? "
+                "(Settings > Network > MCP Server)"
+            ) from err
+        except urllib.error.HTTPError as err:
+            # HTTPError subclasses URLError — it must be caught first.
+            # The empty-body 401 is the documented missing/bogus-token shape.
+            if err.code == 401:
+                raise RuntimeError(
+                    "the built-in MCP server answered HTTP 401: the bearer token is missing "
+                    "or invalid — RetroArch generates it on first start and keeps it in the "
+                    "OS keychain (never in retroarch.cfg)"
+                ) from None
+            raise RuntimeError(f"the built-in MCP server answered HTTP {err.code}: {err.reason}") from None
+        except urllib.error.URLError as err:
+            raise OSError(
+                f"cannot reach the built-in MCP server at {self.describe_target()} — "
+                "is RetroArch (nightly) running with the MCP server enabled?"
+            ) from err
+        response = _unwrap_jsonrpc(raw, content_type)
+        if isinstance(response, dict) and "error" in response:
+            err = response["error"]
+            raise RuntimeError(
+                f"the built-in MCP server reported a JSON-RPC error {err.get('code')}: {err.get('message')}"
+            )
+        return response.get("result") if isinstance(response, dict) else response
+
+    # ── MCP surface ────────────────────────────────────────────────────────
+
+    async def list_tools(self) -> list[dict[str, Any]]:
+        """Return the server's tool definitions — one per network command.
+
+        The surface spans GET_STATUS, GET_FRAME, SCREENSHOT, STATE,
+        RUN_FRAMES, PRESS, RUN_UNTIL, STEPS, WATCH, and others; each tool's
+        parameters are named and typed in its inputSchema. The server is the
+        source of truth for its own surface, so nothing is redeclared
+        client-side.
+        """
+        result = await self._request("tools/list", {})
+        if isinstance(result, dict):
+            tools = result.get("tools")
+            if isinstance(tools, list):
+                return tools
+        raise ValueError(f"unexpected tools/list result: {result!r}")
+
+    async def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Invoke one of the server's tools and return its raw MCP result.
+
+        The result is the tools/call result object: a `content` array of
+        text/image blocks — SCREENSHOT and GET_FRAME answer with inline PNG
+        image content — plus an `isError` flag. Tool-level failures arrive
+        as `isError: true` with the server's message in the content; that
+        is data for the caller to inspect, not an exception. Transport,
+        HTTP and JSON-RPC failures do raise.
+        """
+        params: dict[str, Any] = {"name": name}
+        if arguments:
+            params["arguments"] = arguments
+        result = await self._request("tools/call", params)
+        if isinstance(result, dict):
+            return result
+        raise ValueError(f"unexpected tools/call result for {name!r}: {result!r}")
