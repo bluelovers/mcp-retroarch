@@ -9,6 +9,7 @@ import os
 import time
 import uuid
 from collections import OrderedDict
+from dataclasses import dataclass
 from mcp.server.lowlevel import Server
 from mcp_retroarch.native_mcp import NativeMCPClient
 from mcp_retroarch.probe import format_probe_report, probe_all
@@ -244,7 +245,7 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_screenshot",
         description=(
-            "Trigger an asynchronous PNG screenshot and return a capture ID for retroarch_screenshot_result. "
+            "Trigger an PNG screenshot and return a capture ID for retroarch_screenshot_result. "
             "IDs live only in an in-memory LRU cache (lost on restart or eviction)."
         ),
         inputSchema={"type": "object", "properties": {}},
@@ -253,7 +254,6 @@ TOOLS: list[types.Tool] = [
         name="retroarch_screenshot_result",
         description=(
             "Fetch PNG image(s) for a capture ID from retroarch_screenshot. "
-            "Scans local sibling screenshot dirs for PNGs modified within ±3s (polls ~5s; up to 3 nearest). "
             "Returns plain text (not an MCP error) with 5 recent IDs if unknown or if no file matched; "
             "on match, returns paths plus PNG image blocks."
         ),
@@ -538,6 +538,17 @@ async def _screenshot_directory_reply(ra: RetroArchClient) -> str:
     )
 
 
+@dataclass(frozen=True)
+class _ScreenshotCapture:
+    """One capture-ID cache entry: the capture moment, plus the written PNG's
+    path when the built-in MCP server's SCREENSHOT reported one — an NCI
+    fire-and-forget capture has no path, and its file is found by matching
+    freshly-written PNGs against the timestamp."""
+
+    timestamp: float
+    file_path: str | None
+
+
 # The NCI's SCREENSHOT command is fire-and-forget and carries no identifier,
 # and RetroArch's filename timestamp only has second resolution — so the
 # server records the capture moment itself under an opaque ID. Multiple
@@ -546,7 +557,7 @@ async def _screenshot_directory_reply(ra: RetroArchClient) -> str:
 # (default 50), a successful lookup refreshes an entry's recency, and the
 # cap is relaxable through the MCP server environment setting
 # RETROARCH_SCREENSHOT_ID_CACHE_LIMIT.
-_SCREENSHOT_ID_CACHE: OrderedDict[str, float] = OrderedDict()
+_SCREENSHOT_ID_CACHE: OrderedDict[str, _ScreenshotCapture] = OrderedDict()
 
 _SCREENSHOT_ID_CACHE_LIMIT_DEFAULT = 50
 _SCREENSHOT_ID_RECENT_LIST_LIMIT = 5
@@ -563,11 +574,12 @@ def _screenshot_id_cache_limit() -> int:
     return int(os.environ.get("RETROARCH_SCREENSHOT_ID_CACHE_LIMIT", str(_SCREENSHOT_ID_CACHE_LIMIT_DEFAULT)))
 
 
-def _register_screenshot_capture() -> str:
-    """Record a screenshot capture's timestamp under a fresh opaque ID,
+def _register_screenshot_capture(file_path: str | None = None) -> str:
+    """Record a screenshot capture's timestamp under a fresh opaque ID —
+    plus the written PNG's path when the built-in MCP server reported one —
     evicting the least-recently-used entry once the cache exceeds its cap."""
     capture_id = uuid.uuid4().hex[:8]
-    _SCREENSHOT_ID_CACHE[capture_id] = time.time()
+    _SCREENSHOT_ID_CACHE[capture_id] = _ScreenshotCapture(timestamp=time.time(), file_path=file_path)
     while len(_SCREENSHOT_ID_CACHE) > _screenshot_id_cache_limit():
         _SCREENSHOT_ID_CACHE.popitem(last=False)
     return capture_id
@@ -601,21 +613,87 @@ def _match_screenshot_files(candidates: list[str], capture_time: float) -> list[
     return matches[:_SCREENSHOT_RESULT_MAX_IMAGES]
 
 
+def _screenshot_file_from_native(result: dict[str, Any]) -> str | None:
+    """The written PNG's path from the built-in server's SCREENSHOT result:
+    alongside the inline image, the server answers with a text block carrying
+    the absolute file path. Returns None when the result carries no text block."""
+    for block in result.get("content") or []:
+        if block.get("type") == "text":
+            text = (block.get("text") or "").strip()
+            if text:
+                return text
+    return None
+
+
+async def _screenshot_capture_response(ra: RetroArchClient, native: NativeMCPClient) -> list[types.ContentBlock]:
+    """Capture a screenshot through whichever channel can deliver it.
+
+    The built-in MCP server's SCREENSHOT answers synchronously with the
+    inline image and the written PNG's path, so the capture ID is registered
+    tied to a known file and retroarch_screenshot_result reads it directly.
+    The NCI fire-and-forget flow (resolved later by timestamp matching) is
+    the fallback for when that channel is absent or fails — stable builds,
+    which have no built-in server, can only use it.
+    """
+    result: dict[str, Any] | None = None
+    try:
+        result = await native.call_tool("SCREENSHOT")
+    except (OSError, TimeoutError, RuntimeError, ValueError):
+        # Any failure of the built-in channel — unreachable, rejected token,
+        # HTTP/JSON-RPC error, unexpected reply shape — leaves the NCI path
+        # below to still get the shot.
+        pass
+    if isinstance(result, dict) and not result.get("isError"):
+        capture_id = _register_screenshot_capture(_screenshot_file_from_native(result))
+        note = _ok(
+            f"Screenshot captured — ID: {capture_id}. "
+            "The PNG is embedded below and its file path is cached with this ID; "
+            "retroarch_screenshot_result resolves it."
+        )
+        return [*note, *_native_result_blocks(result)]
+    capture_id = _register_screenshot_capture()
+    await ra.screenshot()
+    return _ok(
+        f"Screenshot capture requested — ID: {capture_id}. "
+        "Call retroarch_screenshot_result with this ID to retrieve the image(s)."
+    )
+
+
 async def _screenshot_result_response(ra: RetroArchClient, capture_id: str) -> list[types.ContentBlock]:
-    """Resolve a capture ID to the screenshot image(s) it refers to: look up
-    the cached capture timestamp, then match freshly-written PNG files."""
+    """Resolve a capture ID to the screenshot image(s) it refers to: a
+    built-in-channel capture's cache entry already holds the written PNG's
+    path, so the file is read directly; an NCI fire-and-forget capture
+    resolves by matching freshly-written PNG files against the capture
+    timestamp."""
     if capture_id not in _SCREENSHOT_ID_CACHE:
         # Surface only the five most recent captures (with their moments) so
         # the caller can retry with a live ID without dumping the whole cache.
         recent = list(_SCREENSHOT_ID_CACHE.items())[-_SCREENSHOT_ID_RECENT_LIST_LIMIT:]
         known = ", ".join(
-            f"{cid} ({datetime.datetime.fromtimestamp(ts).isoformat(sep=' ', timespec='milliseconds')})"
-            for cid, ts in recent
+            f"{cid} ({datetime.datetime.fromtimestamp(entry.timestamp).isoformat(sep=' ', timespec='milliseconds')})"
+            for cid, entry in recent
         ) or "(none — no screenshot captured yet)"
         return _ok(f"Unknown screenshot capture ID '{capture_id}' — five most recent: {known}")
     # LRU: a successful lookup refreshes the entry's recency.
     _SCREENSHOT_ID_CACHE.move_to_end(capture_id)
-    capture_time = _SCREENSHOT_ID_CACHE[capture_id]
+    entry = _SCREENSHOT_ID_CACHE[capture_id]
+    capture_time = entry.timestamp
+    file_path = entry.file_path
+    if file_path is not None:
+        # The built-in channel already established the file, so no
+        # candidate-directory scan is needed; a vanished file falls through
+        # to the timestamp matching below.
+        try:
+            with open(file_path, "rb") as fh:
+                data = fh.read()
+        except OSError:
+            pass
+        else:
+            summary = f"Screenshot file for capture ID '{capture_id}':\n  {file_path}"
+            return [
+                types.TextContent(type="text", text=summary),
+                types.ImageContent(type="image", data=base64.b64encode(data).decode("ascii"), mimeType="image/png"),
+            ]
 
     candidates = await _screenshot_directory_candidates(ra)
     matches: list[tuple[float, str]] = []
@@ -747,12 +825,7 @@ def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient, nat
                 return _ok("Game reset")
 
             case "retroarch_screenshot":
-                capture_id = _register_screenshot_capture()
-                await ra.screenshot()
-                return _ok(
-                    f"Screenshot capture requested — ID: {capture_id}. "
-                    "Call retroarch_screenshot_result with this ID to retrieve the image(s)."
-                )
+                return await _screenshot_capture_response(ra, native)
 
             case "retroarch_screenshot_result":
                 return await _screenshot_result_response(ra, p["id"])
