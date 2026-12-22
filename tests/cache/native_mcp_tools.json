@@ -1,0 +1,1358 @@
+[
+  {
+    "name": "SET_SHADER",
+    "title": "Set shader",
+    "description": "Load the shader preset at the given path.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "type": "string",
+          "description": "Path to a shader preset, absolute or under the shader directory. Empty turns the shader off."
+        }
+      },
+      "required": [
+        "preset"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false
+    }
+  },
+  {
+    "name": "GET_STATUS",
+    "title": "Get status",
+    "description": "PLAYING, PAUSED or CONTENTLESS, with the system and the content's file name.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "description": "PLAYING, PAUSED or CONTENTLESS."
+        },
+        "system": {
+          "type": "string",
+          "description": "The content's system, or the core's name."
+        },
+        "content": {
+          "type": "string",
+          "description": "The content's file name."
+        }
+      },
+      "required": [
+        "state"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "GET_FRAME",
+    "title": "Get frame",
+    "description": "The content's frame on screen now, as an image scaled down to fit size; nothing is written. For what memory cannot say - a game whose RAM is not charted, or checking it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "type": "integer",
+          "description": "The longest side at most, 64 to 640; 320 when left out."
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "GET_LOG",
+    "title": "Get log",
+    "description": "The lines RetroArch has logged since a line, where to ask from next (next), and how many asked for were gone (skipped).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "since": {
+          "type": "integer",
+          "description": "The first line wanted, as next gave it; 0 when left out."
+        }
+      }
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "next": {
+          "type": "integer",
+          "description": "The line to ask for next, as GET_LOG's since takes it."
+        },
+        "skipped": {
+          "type": "integer",
+          "description": "Lines that were asked for but had already left the log."
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "RUN_FRAMES",
+    "title": "Run frames",
+    "description": "Pause and advance the content some frames; it finishes paused. One request runs nine seconds of frames at most (540 at 60fps), as PRESS, RUN_UNTIL and STEPS do.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "description": "How many frames to run; ask again to run more."
+        }
+      },
+      "required": [
+        "count"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "description": "What the client called it."
+              },
+              "address": {
+                "type": "string",
+                "description": "Where it is, in hexadecimal."
+              },
+              "value": {
+                "type": "string",
+                "description": "What it holds, in decimal: 0 to 255, or to 65535 for high:low; none where nothing maps it now."
+              }
+            },
+            "required": [
+              "label",
+              "address",
+              "value"
+            ]
+          }
+        },
+        "previous": {
+          "type": "object",
+          "description": "How the queued STEPS before it ended."
+        },
+        "frames": {
+          "type": "integer",
+          "description": "The frames run."
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false
+    }
+  },
+  {
+    "name": "PRESS",
+    "title": "Press",
+    "description": "Press buttons for some frames and let go; with until, run on until a condition holds. What INPUT holds stays held. Answers with what WATCH watches; finishes paused.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "player": {
+          "type": "integer",
+          "description": "From 1."
+        },
+        "control": {
+          "type": "string",
+          "description": "Buttons as INPUT names them, joined by \"+\": \"right+a\" runs and jumps."
+        },
+        "frames": {
+          "type": "integer",
+          "description": "Frames to hold them: a tap is 2 to 4. Right after a press it lets go for a frame first."
+        },
+        "until": {
+          "type": "string",
+          "description": "Then run until this holds, as RUN_UNTIL's: \"1d == 0\" lands a jump."
+        }
+      },
+      "required": [
+        "player",
+        "control",
+        "frames"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "address",
+              "value"
+            ]
+          }
+        },
+        "previous": {
+          "type": "object"
+        },
+        "frames": {
+          "type": "integer",
+          "description": "The frames run."
+        },
+        "met": {
+          "type": "integer",
+          "description": "With until: frames run until it held."
+        },
+        "waiting": {
+          "type": "integer",
+          "description": "With until: frames run without."
+        },
+        "value": {
+          "type": "integer",
+          "description": "With until: what it read."
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false
+    }
+  },
+  {
+    "name": "RUN_UNTIL",
+    "title": "Run until",
+    "description": "Run until memory meets a condition. Answers met or waiting (ask again) with the frames run, what WATCH watches and the value.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "type": "string",
+          "description": "Hexadecimal, as GET_MEMORY_MAP gives it; high:low (6d:86) reads two bytes as one value; & 0x40 after it compares only those bits; 485 - 47e compares the first less the second, signed."
+        },
+        "condition": {
+          "type": "string",
+          "description": "How it compares with the value.",
+          "enum": [
+            "==",
+            "!=",
+            "<",
+            ">",
+            "<=",
+            ">="
+          ]
+        },
+        "value": {
+          "type": "integer",
+          "description": "0 to 255, or 65535 for high:low; a difference from -255, or -65535."
+        },
+        "frames": {
+          "type": "integer",
+          "description": "Frames to wait at most; a request's nine seconds when left out."
+        }
+      },
+      "required": [
+        "address",
+        "condition",
+        "value"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "address",
+              "value"
+            ]
+          }
+        },
+        "previous": {
+          "type": "object"
+        },
+        "met": {
+          "type": "integer",
+          "description": "The frames run until the condition held."
+        },
+        "waiting": {
+          "type": "integer",
+          "description": "The frames run without it meeting it; ask again to wait more."
+        },
+        "value": {
+          "type": "integer",
+          "description": "What the memory waited on holds now."
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false
+    }
+  },
+  {
+    "name": "STEPS",
+    "title": "Steps",
+    "description": "Play a stretch in one request, or queued to play on unpaused. Answers with how it ended and what WATCH watches.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "string",
+          "description": "In order, by \";\": run <frames>, press <player> <controls> <frames>, until <condition> as RUN_UNTIL's, checkpoint, and up to four stop <condition> that end it: \"until 86 >= 200; press 1 a 20; until 1d == 0; stop e == 11\". 32 at most. A press after a press lets go for a frame first. stop becomes <condition> ends it only once it starts to hold, not where it already does."
+        },
+        "queue": {
+          "type": "string",
+          "description": "on: answer now, run after those queued, pause when all have (idle: ms since). After a queued list ends the next reply says how (previous), and a queued call drops its steps (discarded). Empty steps asks; a call not queued ends the queue.",
+          "enum": [
+            "on",
+            "off"
+          ]
+        }
+      },
+      "required": [
+        "steps"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "address",
+              "value"
+            ]
+          }
+        },
+        "previous": {
+          "type": "object"
+        },
+        "queued": {
+          "type": "integer",
+          "description": "Steps left."
+        },
+        "discarded": {
+          "type": "integer",
+          "description": "Steps dropped."
+        },
+        "done": {
+          "type": "integer",
+          "description": "Frames run."
+        },
+        "waiting": {
+          "type": "integer",
+          "description": "Frames run; ask again."
+        },
+        "stopped": {
+          "type": "integer",
+          "description": "Frames run."
+        },
+        "idle": {
+          "type": "integer",
+          "description": "Ms paused, run dry."
+        },
+        "stop": {
+          "type": "integer"
+        },
+        "step": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false
+    }
+  },
+  {
+    "name": "WATCH",
+    "title": "Watch",
+    "description": "Watch bytes under labels: every step answers with them, so needs no read after. With none, answers each value, in decimal. Cleared when content closes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "watches": {
+          "type": "string",
+          "description": "Label and hexadecimal address pairs, as GET_MEMORY_MAP gives them: \"x 86 mode 770\"; \"x 6d:86\" reads two bytes as one value. A label watched again is replaced; off as its address stops it. 16 at most, counted once the offs are taken."
+        }
+      }
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "address",
+              "value"
+            ]
+          }
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false
+    }
+  },
+  {
+    "name": "LIST_CORES",
+    "title": "List cores",
+    "description": "The installed cores: name, and the path LOAD_CONTENT takes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "content": {
+          "type": "string",
+          "description": "Only the cores that support this content path."
+        }
+      }
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The core's display name."
+              },
+              "path": {
+                "type": "string",
+                "description": "The core's path, as LOAD_CONTENT takes it."
+              }
+            },
+            "required": [
+              "name",
+              "path"
+            ]
+          }
+        },
+        "more": {
+          "type": "boolean",
+          "description": "The reply was cut short."
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "LIST_PLAYLISTS",
+    "title": "List playlists",
+    "description": "List the playlists, as GET_PLAYLIST takes them; the history of what was played and the favourites are the last two.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "playlist": {
+                "type": "string",
+                "description": "The playlist's name, as GET_PLAYLIST takes it."
+              }
+            },
+            "required": [
+              "playlist"
+            ]
+          }
+        },
+        "more": {
+          "type": "boolean",
+          "description": "The reply was cut short."
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "GET_PLAYLIST",
+    "title": "Get playlist",
+    "description": "A playlist's entries, 200 at a time: index, label, content and core paths, and next where there are more. search gives only those whose label holds it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "playlist": {
+          "type": "string",
+          "description": "A playlist name as LIST_PLAYLISTS gives it, \".lpl\" and all."
+        },
+        "first": {
+          "type": "integer",
+          "description": "The entry to start at; the first when left out."
+        },
+        "search": {
+          "type": "string",
+          "description": "Only the entries whose label holds this text, in any case: \"mario\" finds a game without reading the pages before it."
+        }
+      },
+      "required": [
+        "playlist"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "index": {
+                "type": "string",
+                "description": "The entry's number in the playlist."
+              },
+              "label": {
+                "type": "string",
+                "description": "The entry's name."
+              },
+              "content": {
+                "type": "string",
+                "description": "The content's path, as LOAD_CONTENT takes it."
+              },
+              "core": {
+                "type": "string",
+                "description": "The core's path, as LOAD_CONTENT takes it; empty where the playlist names none."
+              }
+            },
+            "required": [
+              "index",
+              "label",
+              "content",
+              "core"
+            ]
+          }
+        },
+        "more": {
+          "type": "boolean",
+          "description": "The reply was cut short."
+        },
+        "next": {
+          "type": "integer",
+          "description": "The entry the next page starts at, as GET_PLAYLIST's first takes it."
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "SHOW_MSG",
+    "title": "Show msg",
+    "description": "Show a message on screen.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string",
+          "description": "The text."
+        }
+      },
+      "required": [
+        "message"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false
+    }
+  },
+  {
+    "name": "READ_CORE_MEMORY",
+    "title": "Read core memory",
+    "description": "Read bytes from core memory at a system address. Answers with the address and the bytes, in hexadecimal; a line for each range asked.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "type": "string",
+          "description": "The address to read from, in hexadecimal."
+        },
+        "bytes": {
+          "type": "integer",
+          "description": "How many."
+        },
+        "more": {
+          "type": "string",
+          "description": "Further ranges in the same request, as address and byte count pairs: \"4a2 18 568 18\". Each answers a line, given as ranges."
+        }
+      },
+      "required": [
+        "address",
+        "bytes"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "type": "string",
+          "description": "Where the bytes were read, in hexadecimal."
+        },
+        "bytes": {
+          "type": "string",
+          "description": "The bytes, in hexadecimal, separated by spaces."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "The reply was cut short."
+        },
+        "read": {
+          "type": "integer",
+          "description": "Bytes read, short of those asked."
+        },
+        "ranges": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Where several were asked: each, as the fields above give the first."
+        }
+      },
+      "required": [
+        "address",
+        "bytes"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "GET_MEMORY_MAP",
+    "title": "Get memory map",
+    "description": "The core's memory map: start, length, select and disconnect in hexadecimal, as READ_CORE_MEMORY takes them. A core with none lists the RAM it hands over, in space core: system RAM from 0, save RAM after.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "description": "The region's first address."
+              },
+              "length": {
+                "type": "string",
+                "description": "How many bytes it covers."
+              },
+              "select": {
+                "type": "string",
+                "description": "Which address bits name the region."
+              },
+              "disconnect": {
+                "type": "string",
+                "description": "Which address bits it ignores."
+              },
+              "kind": {
+                "type": "string",
+                "description": "system, save, video or other."
+              },
+              "access": {
+                "type": "string",
+                "description": "rw, ro, or none where the core exposes none."
+              },
+              "order": {
+                "type": "string",
+                "description": "big or little."
+              },
+              "space": {
+                "type": "string",
+                "description": "What the core calls the address space, or empty."
+              }
+            },
+            "required": [
+              "start",
+              "length",
+              "select",
+              "disconnect",
+              "kind",
+              "access",
+              "order",
+              "space"
+            ]
+          }
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "WRITE_CORE_MEMORY",
+    "title": "Write core memory",
+    "description": "Write bytes to core memory at a system address. Answers with the address and how many bytes were written.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "type": "string",
+          "description": "The address to write to, in hexadecimal."
+        },
+        "bytes": {
+          "type": "string",
+          "description": "The bytes to write, in hexadecimal, separated by spaces."
+        }
+      },
+      "required": [
+        "address",
+        "bytes"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "STATE",
+    "title": "State",
+    "description": "Save a state to a slot, or load the one in it; checkpoint one in memory and roll back to it; or rewind some seconds.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "checkpoint keeps a state in memory until the content closes; rollback returns to it, the quick retry after a mistake. rewind goes back some seconds through the rewind buffer, which OPTION rewind turns on.",
+          "enum": [
+            "save",
+            "load",
+            "checkpoint",
+            "rollback",
+            "rewind"
+          ]
+        },
+        "slot": {
+          "type": "integer",
+          "description": "For save and load."
+        },
+        "seconds": {
+          "type": "integer",
+          "description": "For rewind: how far back to go."
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "REPLAY",
+    "title": "Replay",
+    "description": "Play, seek, record, halt or checkpoint a replay.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "seek moves the playing replay to a frame; record uses the current slot; checkpoint marks the one recording.",
+          "enum": [
+            "play",
+            "seek",
+            "record",
+            "halt",
+            "checkpoint"
+          ]
+        },
+        "number": {
+          "type": "integer",
+          "description": "The slot to play, or the frame to seek to."
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "INPUT",
+    "title": "Input",
+    "description": "Hold RetroPad buttons or stick axes over a player's own input until set again or released, or show what is held. The core gets exactly what is held: opposites are not cleaned nor the D-Pad turned; under netplay the player is this machine's. Answers player, buttons and axes, tab separated, none where nothing is held.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "set holds or lets go of controls; release lets go of all a player holds; show reads it.",
+          "enum": [
+            "set",
+            "release",
+            "show"
+          ]
+        },
+        "player": {
+          "type": "integer",
+          "description": "From 1. Left out, release frees every player and show reads the first."
+        },
+        "control": {
+          "type": "string",
+          "description": "For set: a button or stick axis, or several joined by \"+\": b, y, select, start, up, down, left, right, a, x, l, r, l2, r2, l3, r3, left_x, left_y, right_x, right_y."
+        },
+        "value": {
+          "type": "integer",
+          "description": "For set: 1 holds a button, 0 lets go; an axis takes -32768 to 32767."
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "player": {
+                "type": "string",
+                "description": "The player the controls are held for, from 1."
+              },
+              "buttons": {
+                "type": "string",
+                "description": "The buttons held, separated by spaces, or none."
+              },
+              "axes": {
+                "type": "string",
+                "description": "The axes held, as name=value separated by spaces, or none."
+              }
+            },
+            "required": [
+              "player",
+              "buttons",
+              "axes"
+            ]
+          }
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false
+    }
+  },
+  {
+    "name": "OPTION",
+    "title": "Option",
+    "description": "Show RetroArch's options - pause, fast-forward, the volume, the frame count, the slots and more - or turn one on or off, or set the volume.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "show one option, or all; set one.",
+          "enum": [
+            "show",
+            "set"
+          ]
+        },
+        "option": {
+          "type": "string",
+          "description": "An option name, as show lists it."
+        },
+        "state": {
+          "type": "string",
+          "description": "For set.",
+          "enum": [
+            "on",
+            "off"
+          ]
+        },
+        "value": {
+          "type": "number",
+          "description": "For set volume, in place of a state: decibels, -80 to 12."
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "option": {
+                "type": "string",
+                "description": "The option's name, as OPTION set takes it."
+              },
+              "value": {
+                "type": "string",
+                "description": "Its state - on or off - or, for one that only reports or takes a number, that."
+              }
+            },
+            "required": [
+              "option",
+              "value"
+            ]
+          }
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false
+    }
+  },
+  {
+    "name": "CORE_OPTION",
+    "title": "Core option",
+    "description": "Show the running core's options - key, value and description - or set one to one of its values.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "show the core's options, or one with the values it takes; set one.",
+          "enum": [
+            "show",
+            "set"
+          ]
+        },
+        "option": {
+          "type": "string",
+          "description": "A key, as show lists it."
+        },
+        "value": {
+          "type": "string",
+          "description": "For set: one of the values show lists for the key."
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string",
+                "description": "The option's key, as CORE_OPTION set takes it."
+              },
+              "value": {
+                "type": "string",
+                "description": "The value it has now."
+              },
+              "description": {
+                "type": "string",
+                "description": "What the option is called in the menu."
+              },
+              "values": {
+                "type": "string",
+                "description": "The values it takes, separated by \"|\"; given only where the option was asked for by key."
+              }
+            },
+            "required": [
+              "key",
+              "value",
+              "description"
+            ]
+          }
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false
+    }
+  },
+  {
+    "name": "CORE",
+    "title": "Core",
+    "description": "Load a core library, start it without content, or unload it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "unload closes the content too.",
+          "enum": [
+            "load",
+            "start",
+            "unload"
+          ]
+        },
+        "core": {
+          "type": "string",
+          "description": "load: the path, as LIST_CORES gives it."
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "LOAD_CONTENT",
+    "title": "Load content",
+    "description": "Load content with a core, or with one that supports it where core is DETECT or empty.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "core": {
+          "type": "string",
+          "description": "A core's path, as LIST_CORES and GET_PLAYLIST give it; DETECT picks one that supports the content."
+        },
+        "content": {
+          "type": "string",
+          "description": "Path to the content, as GET_PLAYLIST gives it."
+        },
+        "paused": {
+          "type": "string",
+          "description": "on: pause once it has loaded. The core has run a frame or two; the game may not have set up its RAM yet.",
+          "enum": [
+            "on",
+            "off"
+          ]
+        }
+      },
+      "required": [
+        "content"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "RESET",
+    "title": "Reset",
+    "description": "Reset the running content; with paused on, pause once it has.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "paused": {
+          "type": "string",
+          "description": "on: pause once it has reset, before a frame runs; the game has not set up its RAM yet.",
+          "enum": [
+            "on",
+            "off"
+          ]
+        }
+      }
+    },
+    "annotations": {
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "CLOSE_CONTENT",
+    "title": "Close content",
+    "description": "Close the running content.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "annotations": {
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "REINIT",
+    "title": "Reinit",
+    "description": "Restart the video or audio driver, or all drivers.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "driver": {
+          "type": "string",
+          "description": "Which driver, or all of them.",
+          "enum": [
+            "video",
+            "audio",
+            "all"
+          ]
+        }
+      },
+      "required": [
+        "driver"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false
+    }
+  },
+  {
+    "name": "MENU",
+    "title": "Menu",
+    "description": "RetroArch's own menu, not a game's. Answers with what it shows after the action: title, a page of entries, the selection. Ozone: left reaches the tabs, up and down pick one, right returns. XMB: left and right switch tabs.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "select moves to index; left and right change a value, a confirms, b goes back, type answers a keyboard.",
+          "enum": [
+            "show",
+            "open",
+            "close",
+            "select",
+            "up",
+            "down",
+            "left",
+            "right",
+            "a",
+            "b",
+            "type"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "description": "For type: the text, typed and confirmed."
+        },
+        "index": {
+          "type": "integer",
+          "description": "An entry: select, left, right and a act on it."
+        },
+        "from": {
+          "type": "integer",
+          "description": "The first entry listed; else the page with the selection."
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "index": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string",
+                "description": "\"...\" opens a list; \"checked\" is the choice in use."
+              }
+            },
+            "required": [
+              "index",
+              "label",
+              "value"
+            ]
+          }
+        },
+        "title": {
+          "type": "string"
+        },
+        "closed": {
+          "type": "boolean",
+          "description": "The menu is closed."
+        },
+        "keyboard": {
+          "type": "string",
+          "description": "Asks for text: type, or b."
+        },
+        "message": {
+          "type": "string",
+          "description": "Over the list: a confirms, b dismisses."
+        },
+        "path": {
+          "type": "string",
+          "description": "The lists above it."
+        },
+        "selected": {
+          "type": "integer"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "more": {
+          "type": "boolean",
+          "description": "The reply was cut short."
+        },
+        "next": {
+          "type": "integer",
+          "description": "from for the next page."
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "DISK",
+    "title": "Disk",
+    "description": "Eject or insert the virtual disc, or select the next or previous disc image.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "eject ejects or inserts it.",
+          "enum": [
+            "eject",
+            "next",
+            "prev"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "annotations": {
+      "destructiveHint": false
+    }
+  },
+  {
+    "name": "QUIT",
+    "title": "Quit",
+    "description": "Quit RetroArch.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "annotations": {
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "SCREENSHOT",
+    "title": "Screenshot",
+    "description": "Take a screenshot.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    },
+    "annotations": {
+      "destructiveHint": false
+    }
+  }
+]

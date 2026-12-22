@@ -1,0 +1,28 @@
+{
+  "devices": {
+    "RETRO_DEVICE_JOYPAD": 1,
+    "RETRO_DEVICE_ANALOG": 2
+  },
+  "button_ids": {
+    "b": 0,
+    "y": 1,
+    "select": 2,
+    "start": 3,
+    "up": 4,
+    "down": 5,
+    "left": 6,
+    "right": 7,
+    "a": 8,
+    "x": 9,
+    "l": 10,
+    "r": 11,
+    "l2": 12,
+    "r2": 13,
+    "l3": 14,
+    "r3": 15
+  },
+  "analog_index": {
+    "left": 0,
+    "right": 1
+  }
+}
