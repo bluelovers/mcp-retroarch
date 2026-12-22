@@ -4,9 +4,9 @@ import sys
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 from mcp_retroarch import __version__
-from mcp_retroarch.native_mcp import NativeMCPClient
-from mcp_retroarch.retroarch import RetroArchClient
-from mcp_retroarch.retropad import RetropadClient
+from mcp_retroarch.client.native_mcp import NativeMCPClient
+from mcp_retroarch.client.retroarch import RetroArchClient
+from mcp_retroarch.client.retropad import RetropadClient
 from mcp_retroarch.tools import SERVER_INSTRUCTIONS, register_tools
 
 

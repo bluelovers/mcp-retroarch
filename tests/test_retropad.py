@@ -12,7 +12,7 @@
 
 import struct
 import pytest
-from mcp_retroarch.retropad import (
+from mcp_retroarch.client.retropad import (
     BUTTON_IDS,
     RETRO_DEVICE_ANALOG,
     RETRO_DEVICE_JOYPAD,

@@ -12,10 +12,10 @@ import uuid
 from collections import OrderedDict
 from dataclasses import dataclass
 from mcp.server.lowlevel import Server
-from mcp_retroarch.native_mcp import NativeMCPClient
+from mcp_retroarch.client.native_mcp import NativeMCPClient
 from mcp_retroarch.probe import format_probe_report, probe_all
-from mcp_retroarch.retroarch import RetroArchClient
-from mcp_retroarch.retropad import BUTTON_IDS, RetropadClient
+from mcp_retroarch.client.retroarch import RetroArchClient
+from mcp_retroarch.client.retropad import BUTTON_IDS, RetropadClient
 from typing import Any
 
 # ──────────────────────────────────────────────────────────────────────────────

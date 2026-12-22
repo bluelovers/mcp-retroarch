@@ -8,7 +8,7 @@ import asyncio
 import socket
 import struct
 import pytest
-from mcp_retroarch.retroarch import RetroArchClient, _parse_memory_reply
+from mcp_retroarch.client.retroarch import RetroArchClient, _parse_memory_reply
 
 
 # ── _parse_memory_reply unit tests ────────────────────────────────────────

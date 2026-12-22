@@ -1,0 +1,1 @@
+"""Protocol clients for RetroArch's MCP channels: NCI (network commands), built-in Native MCP (HTTP), and Network RetroPad (UDP)."""

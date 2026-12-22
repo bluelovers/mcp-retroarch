@@ -22,9 +22,9 @@ import asyncio
 import socket
 from dataclasses import dataclass
 from enum import Enum
-from mcp_retroarch.native_mcp import NativeMCPClient, NativeMCPHTTPError
-from mcp_retroarch.retroarch import RetroArchClient
-from mcp_retroarch.retropad import RetropadClient
+from mcp_retroarch.client.native_mcp import NativeMCPClient, NativeMCPHTTPError
+from mcp_retroarch.client.retroarch import RetroArchClient
+from mcp_retroarch.client.retropad import RetropadClient
 
 
 class ChannelStatus(str, Enum):
