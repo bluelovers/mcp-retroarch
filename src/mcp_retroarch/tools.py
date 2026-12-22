@@ -60,6 +60,21 @@ _PLAYER_SCHEMA: dict[str, Any] = {
     "description": "0-based player index.",
 }
 
+# The input tools can piggyback a GET_FRAME capture on their reply; the
+# deployment-wide default is an environment setting so hosts can opt in
+# without every caller passing the flag.
+_INPUT_CAPTURE_FRAME_ENV = "RETROARCH_INPUT_CAPTURE_FRAME"
+_INPUT_CAPTURE_FRAME_ENV_TRUE = frozenset({"1", "true", "yes", "on"})
+
+_CAPTURE_FRAME_SCHEMA: dict[str, Any] = {
+    "type": "boolean",
+    "description": (
+        "Also return the current frame (inline PNG) when GET_FRAME succeeds. "
+        f"Unset falls back to the {_INPUT_CAPTURE_FRAME_ENV} environment setting "
+        "(values 1/true/yes/on enable it; otherwise off)."
+    ),
+}
+
 TOOLS: list[types.Tool] = [
     # ── Connectivity & introspection ────────────────────────────────────────
 
@@ -358,6 +373,7 @@ TOOLS: list[types.Tool] = [
             "properties": {
                 "buttons": _BUTTONS_SCHEMA,
                 "player": _PLAYER_SCHEMA,
+                "capture_frame": _CAPTURE_FRAME_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -371,6 +387,7 @@ TOOLS: list[types.Tool] = [
             "properties": {
                 "buttons": _BUTTONS_SCHEMA,
                 "player": _PLAYER_SCHEMA,
+                "capture_frame": _CAPTURE_FRAME_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -382,6 +399,7 @@ TOOLS: list[types.Tool] = [
             "type": "object",
             "properties": {
                 "player": _PLAYER_SCHEMA,
+                "capture_frame": _CAPTURE_FRAME_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -410,6 +428,7 @@ TOOLS: list[types.Tool] = [
                     "description": "-32768=up, 0=center, 32767=down.",
                 },
                 "player": _PLAYER_SCHEMA,
+                "capture_frame": _CAPTURE_FRAME_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -433,6 +452,7 @@ TOOLS: list[types.Tool] = [
                     "description": "Wall-clock ms (~6 frames at 60 fps; <50 ms risks missed polls).",
                 },
                 "player": _PLAYER_SCHEMA,
+                "capture_frame": _CAPTURE_FRAME_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -732,6 +752,35 @@ async def _get_frame_response(native: NativeMCPClient, ra: RetroArchClient) -> l
         return _get_frame_blocks(fh.read(), path)
 
 
+def _input_capture_frame_requested(arguments: dict[str, Any]) -> bool:
+    """Whether an input tool should also return the current frame: the
+    per-call `capture_frame` argument wins when present, otherwise the
+    deployment default comes from RETROARCH_INPUT_CAPTURE_FRAME."""
+    requested = arguments.get("capture_frame")
+    if requested is not None:
+        return bool(requested)
+    return os.environ.get(_INPUT_CAPTURE_FRAME_ENV, "").strip().lower() in _INPUT_CAPTURE_FRAME_ENV_TRUE
+
+
+async def _input_reply(
+    text: str,
+    arguments: dict[str, Any],
+    native: NativeMCPClient,
+    ra: RetroArchClient,
+) -> list[types.ContentBlock]:
+    """An input tool's reply: the action's text, plus the current frame when
+    requested. A GET_FRAME miss degrades to the text alone — the input packet
+    already went out, so a frame failure must not turn a landed action into
+    an error."""
+    blocks = _ok(text)
+    if not _input_capture_frame_requested(arguments):
+        return blocks
+    try:
+        return [*blocks, *_get_frame_response(native, ra)]
+    except (OSError, TimeoutError, RuntimeError, ValueError):
+        return blocks
+
+
 async def _screenshot_result_response(ra: RetroArchClient, capture_id: str) -> list[types.ContentBlock]:
     """Resolve a capture ID to the screenshot image(s) it refers to: a
     built-in-channel capture's cache entry already holds the written PNG's
@@ -934,23 +983,25 @@ def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient, nat
                 player = int(p.get("player", 0))
                 buttons: list[str] = p["buttons"]
                 await pad.press_buttons(buttons, player)
-                return _ok(f"Pressed {'+'.join(buttons)} (player {player})")
+                return await _input_reply(f"Pressed {'+'.join(buttons)} (player {player})", p, native, ra)
 
             case "retroarch_input_release":
                 player = int(p.get("player", 0))
                 buttons = p["buttons"]
                 await pad.release_buttons(buttons, player)
-                return _ok(f"Released {'+'.join(buttons)} (player {player})")
+                return await _input_reply(f"Released {'+'.join(buttons)} (player {player})", p, native, ra)
 
             case "retroarch_input_release_all":
                 player = int(p.get("player", 0))
                 await pad.release_all(player)
-                return _ok(f"Released all input (player {player})")
+                return await _input_reply(f"Released all input (player {player})", p, native, ra)
 
             case "retroarch_input_set_analog":
                 player = int(p.get("player", 0))
                 await pad.set_analog(p["stick"], p["x"], p["y"], player)
-                return _ok(f"Analog {p['stick']} set to ({p['x']}, {p['y']}) (player {player})")
+                return await _input_reply(
+                    f"Analog {p['stick']} set to ({p['x']}, {p['y']}) (player {player})", p, native, ra
+                )
 
             case "retroarch_input_tap":
                 player = int(p.get("player", 0))
@@ -959,7 +1010,9 @@ def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient, nat
                 await pad.press_buttons(buttons, player)
                 await asyncio.sleep(hold_ms / 1000)
                 await pad.release_buttons(buttons, player)
-                return _ok(f"Tapped {'+'.join(buttons)} for {hold_ms}ms (player {player})")
+                return await _input_reply(
+                    f"Tapped {'+'.join(buttons)} for {hold_ms}ms (player {player})", p, native, ra
+                )
 
             case "retroarch_native_list_tools":
                 surface = await native.list_tools()
