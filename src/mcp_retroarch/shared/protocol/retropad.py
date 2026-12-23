@@ -70,3 +70,21 @@ def _resolve_button_alias(name: str) -> str:
         valid = ", ".join(key.partition(":")[2] for key in BUTTON_ALIASES if key.startswith(f"{prefix}:"))
         raise ValueError(f'unknown button "{name}" — valid {prefix} aliases: {valid}')
     return canonical
+
+
+def canonical_button_name(name: str) -> str:
+    """A caller's button name as its canonical RetroPad name.
+
+    Aliases resolve through BUTTON_ALIASES; a name the RetroPad does not have
+    raises at the caller, listing the valid names, before any wire is touched.
+    """
+    canonical = _resolve_button_alias(name)
+    if canonical not in BUTTON_IDS:
+        valid = ", ".join(BUTTON_IDS)
+        raise ValueError(f'unknown button "{name}" — valid RetroPad names: {valid}')
+    return canonical
+
+
+def button_id_of(name: str) -> int:
+    """The RetroPad id for a caller's button name — aliases resolved, unknown names rejected."""
+    return BUTTON_IDS[canonical_button_name(name)]

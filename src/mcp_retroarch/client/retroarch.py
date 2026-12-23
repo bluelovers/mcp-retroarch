@@ -28,6 +28,10 @@ from mcp_retroarch.shared.config.settings import (
     DEFAULT_NCI_PORT,
     DEFAULT_RETROARCH_HOST,
 )
+from mcp_retroarch.shared.protocol.input import (
+    InputControlMixin,
+    InputHeld,
+)
 from mcp_retroarch.shared.protocol.memory import (
     format_memory_command,
     format_memory_hex_bytes,
@@ -77,19 +81,6 @@ class CoreOption:
         )
 
 
-@dataclass
-class InputHeld:
-    """One `INPUT` row: what a player's controller holds right now.
-
-    `buttons` are the controls held; `axes` keep the wire's `name=value`
-    tokens. Both fields read `none` on the wire and arrive empty here.
-    """
-
-    player: str
-    buttons: tuple[str, ...]
-    axes: tuple[str, ...]
-
-
 class _RetroArchProtocol(asyncio.DatagramProtocol):
     """asyncio DatagramProtocol that forwards each received datagram to a Future."""
 
@@ -120,7 +111,7 @@ class _RetroArchProtocol(asyncio.DatagramProtocol):
             fut.set_exception(exc or ConnectionResetError("UDP transport closed"))
 
 
-class RetroArchClient(MenuNavigationMixin):
+class RetroArchClient(MenuNavigationMixin, InputControlMixin):
     """Async UDP client for RetroArch's Network Control Interface (NCI)."""
 
     def __init__(

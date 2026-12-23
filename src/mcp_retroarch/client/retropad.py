@@ -41,10 +41,9 @@ import struct
 from mcp_retroarch.shared.config.settings import DEFAULT_RETROARCH_HOST, DEFAULT_RETROPAD_BASE_PORT
 from mcp_retroarch.shared.protocol.retropad import (
     ANALOG_INDEX,
-    BUTTON_IDS,
     PLAYER_INDEX_MAX,
     PLAYER_INDEX_MIN,
-    _resolve_button_alias,
+    button_id_of,
 )
 
 RETRO_DEVICE_JOYPAD = 1
@@ -97,12 +96,7 @@ class RetropadClient:
 
     @staticmethod
     def _button_id(name: str) -> int:
-        canonical = _resolve_button_alias(name)
-        id = BUTTON_IDS.get(canonical)
-        if id is None:
-            valid = ", ".join(BUTTON_IDS)
-            raise ValueError(f'unknown button "{name}" — valid RetroPad names: {valid}')
-        return id
+        return button_id_of(name)
 
     async def press_buttons(self, buttons: list[str], player: int = 0) -> None:
         """Press (latch down) each named button. State persists until released."""

@@ -1,18 +1,21 @@
 # Mirror RetropadClient's static definition surface into tests/cache/.
 #
 # The Network Gamepad receiver has no query channel (fire-and-forget UDP),
-# so there is no live surface to fetch — the definitions are the module's
-# own constants: libretro device ids, RetroPad button ids and analog stick
-# indexes. This script reflects them to JSON for offline inspection.
+# so there is no live surface to fetch — the definitions are the package's
+# own constants: libretro device ids in the sender, RetroPad button ids and
+# analog stick indexes in shared.protocol.retropad. This script reflects
+# them to JSON for offline inspection.
 
 import json
 from pathlib import Path
 
 from mcp_retroarch.client.retropad import (
-    ANALOG_INDEX,
-    BUTTON_IDS,
     RETRO_DEVICE_ANALOG,
     RETRO_DEVICE_JOYPAD,
+)
+from mcp_retroarch.shared.protocol.retropad import (
+    ANALOG_INDEX,
+    BUTTON_IDS,
 )
 
 CACHE_PATH = Path(__file__).resolve().parents[1] / "cache" / "retropad_definitions.json"

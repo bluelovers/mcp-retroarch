@@ -6,11 +6,8 @@
 # untouched so existing BUTTON_IDS semantics stay intact.
 
 import pytest
-from mcp_retroarch.client.retropad import (
-    BUTTON_IDS,
-    RetropadClient,
-    _resolve_button_alias,
-)
+from mcp_retroarch.client.retropad import RetropadClient
+from mcp_retroarch.shared.protocol.retropad import BUTTON_IDS, _resolve_button_alias
 
 
 # ── alias → canonical name ────────────────────────────────────────────────

@@ -13,12 +13,12 @@
 import struct
 import pytest
 from mcp_retroarch.client.retropad import (
-    BUTTON_IDS,
     RETRO_DEVICE_ANALOG,
     RETRO_DEVICE_JOYPAD,
     RetropadClient,
     encode_remote_message,
 )
+from mcp_retroarch.shared.protocol.retropad import BUTTON_IDS
 
 
 # ── encoding ──────────────────────────────────────────────────────────────

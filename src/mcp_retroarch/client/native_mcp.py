@@ -40,9 +40,9 @@
 #     tool's typed inputSchema, so this client only bridges transport and
 #     JSON-RPC framing. The option, input and menu families are the one
 #     exception: OPTION, CORE_OPTION, INPUT and PRESS get named methods
-#     mirroring the UDP client's, which read structuredContent; MENU rides
-#     the shared MenuNavigationMixin, whose named operations and list
-#     helpers both clients inherit.
+#     mirroring the UDP client's, which read structuredContent; MENU and
+#     the button/controller layer ride the shared mixins both clients
+#     inherit.
 #
 # A stdio transport also exists (launch RetroArch with --mcp-stdio;
 # newline-delimited JSON-RPC on stdin/stdout, no token needed), but those
@@ -55,11 +55,15 @@ import urllib.error
 import urllib.request
 from typing import Any, Literal
 
-from mcp_retroarch.client.retroarch import CoreOption, InputHeld
+from mcp_retroarch.client.retroarch import CoreOption
 from mcp_retroarch.shared.config.settings import (
     DEFAULT_CLIENT_TIMEOUT_SECONDS,
     DEFAULT_NATIVE_MCP_PORT,
     DEFAULT_RETROARCH_HOST,
+)
+from mcp_retroarch.shared.protocol.input import (
+    InputControlMixin,
+    InputHeld,
 )
 from mcp_retroarch.shared.protocol.menu import (
     MenuAction,
@@ -171,7 +175,7 @@ def _menu_view_from_content(content: dict[str, Any]) -> MenuView:
     )
 
 
-class NativeMCPClient(MenuNavigationMixin):
+class NativeMCPClient(MenuNavigationMixin, InputControlMixin):
     """Async bridge client for RetroArch's built-in MCP server (Streamable HTTP)."""
 
     def __init__(
