@@ -79,6 +79,11 @@ from mcp_retroarch.shared.protocol.options import parse_option_values
 # initialize handshake this client does not implement.
 NATIVE_MCP_PROTOCOL_VERSION = "2026-07-28"
 
+# One RUN_FRAMES request runs at most nine seconds of frames (540 at 60fps);
+# longer runs are split into consecutive requests — the server invites the
+# repeat with "ask again to run more".
+_RUN_FRAMES_CHUNK = 540
+
 
 class NativeMCPHTTPError(RuntimeError):
     """A non-2xx HTTP answer from the built-in MCP server.
@@ -415,6 +420,29 @@ class NativeMCPClient(MenuNavigationMixin, InputControlMixin):
         if until is not None:
             arguments["until"] = until
         return await self._tool_content("PRESS", arguments)
+
+    async def run_frames(self, count: int) -> tuple[int, str | None]:
+        """The built-in server's `RUN_FRAMES` for `count` frames, split into
+        _RUN_FRAMES_CHUNK-sized requests — one request runs at most nine seconds
+        of frames, and the server invites the repeat ("ask again to run more").
+
+        Answers the frames actually run and the failure reason; the reason is
+        None once every frame has run.
+        """
+        ran = 0
+        while ran < count:
+            chunk = min(count - ran, _RUN_FRAMES_CHUNK)
+            try:
+                result = await self.call_tool("RUN_FRAMES", {"count": chunk})
+            except (OSError, TimeoutError, RuntimeError, ValueError) as err:
+                return ran, str(err)
+            if result.get("isError"):
+                message = "".join(
+                    block.get("text", "") for block in result.get("content", []) if isinstance(block, dict)
+                )
+                return ran, message.strip() or "RUN_FRAMES reported an error"
+            ran += chunk
+        return ran, None
 
     async def menu(
         self,

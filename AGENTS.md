@@ -18,6 +18,7 @@
 
 - **可共用邏輯應抽離而非寫死 (Extract Shared Logic, Don't Hardcode)**——本質上可共用的邏輯，必須抽離為獨立、可複用的單元，禁止寫死於某特定邏輯之下。
 - **不因單一使用者判定為非共用 (No Single-Caller Assumption)**——不得以「目前只有一個使用端」為由認定邏輯非共用而將其寫死；共用性依邏輯本質判定，與當前呼叫端數量無關。
+- **RetroArch 底層指令邏輯優先共用 (Shared Low-Level Command Logic)**——RetroArch 的底層指令相關邏輯應優先設計為可共用邏輯，並預留可被 NCI、原生 MCP 與專案 MCP 三方使用的機制，不得綁定於任一窗口。
 
 # 執行器腳本 (Runner Scripts)
 

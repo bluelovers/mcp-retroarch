@@ -19,7 +19,7 @@
 - `buttons`（required）——字串陣列（`minItems: 1`），RetroPad 名稱大小寫不拘：`b, y, select, start, up, down, left, right, a, x, l, r, l2, r2, l3, r3`（PlayStation 映射：b=Cross、a=Circle、y=Square、x=Triangle）。
 - `player`（optional）——0 起始索引，0–20，預設 0。
 - `hold_ms`（僅 `tap`，optional）——16–5000，預設 100；wall-clock 毫秒（60fps 下約 6 幀）。低於 50ms 有漏偵測風險。
-- `advance_frames`（所有輸入工具，optional）——輸入完成後經內建 MCP 的 `RUN_FRAMES` 一次跑 N 幀（1–540），再取 `capture_frame`，讓畫面先反應完輸入（如移動結束）才截圖，避免抓到仍在移動的瞬間。`RUN_FRAMES` 結束時為暫停狀態：預設會先讀取進入前狀態，先前為執行中者自動恢復執行。
+- `advance_frames`（所有輸入工具，optional）——輸入完成後經內建 MCP 的 `RUN_FRAMES` 跑 N 幀（無總上限；單次請求上限 540 幀，超出會分多次呼叫），再取 `capture_frame`，讓畫面先反應完輸入（如移動結束）才截圖，避免抓到仍在移動的瞬間。`RUN_FRAMES` 結束時為暫停狀態：預設會先讀取進入前狀態，先前為執行中者自動恢復執行。
 - `keep_paused`（optional）——與 `advance_frames` 併用：停用自動恢復，不偵測狀態也不還原，呼叫結束時保持暫停，回傳訊息會標示已暫停、需自行呼叫 `retroarch_pause_toggle` 繼續；單獨使用無效。
 - `repeat`（僅 `tap`，optional）——最小 1，預設 1；連續執行壓放的次數，次與次之間不另加延遲；搭配 `capture_frame` 時只回傳最後一次後的一個畫面。
 

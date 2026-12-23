@@ -244,6 +244,26 @@ class RetroArchClient(MenuNavigationMixin, InputControlMixin):
     async def frame_advance(self) -> None:
         await self.send("FRAMEADVANCE")
 
+    async def run_frames(self, count: int) -> tuple[int, str | None]:
+        """Run `count` frames over NCI: pause when playing, then one FRAMEADVANCE
+        per frame — those sends carry no acknowledgement, so only the state read
+        can fail. Ends paused, matching the built-in MCP's `RUN_FRAMES`.
+
+        Answers the frames actually run and the failure reason; the reason is
+        None once every frame has been sent.
+        """
+        try:
+            status = await self.get_status()
+        except (OSError, TimeoutError, ValueError) as err:
+            return 0, str(err)
+        if status.state == "contentless":
+            return 0, "no content running"
+        if status.state == "playing":
+            await self.pause_toggle()
+        for _ in range(count):
+            await self.frame_advance()
+        return count, None
+
     async def reset(self) -> None:
         await self.send("RESET")
 

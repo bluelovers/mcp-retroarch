@@ -101,7 +101,6 @@ _FRAME_SIZE_SCHEMA: dict[str, Any] = {
 _ADVANCE_FRAMES_SCHEMA: dict[str, Any] = {
     "type": "integer",
     "minimum": 1,
-    "maximum": 540,
     "description": (
         "Frames to run after the input, before any capture — lets the screen catch up "
         "(a move finishes) instead of capturing mid-action; a running game resumes "
@@ -885,6 +884,12 @@ def _input_capture_frame_requested(arguments: dict[str, Any]) -> bool:
     return env_flag(_INPUT_CAPTURE_FRAME_ENV)
 
 
+def _advance_frames_failed(ran: int, frames: int, reason: str) -> str:
+    """The failure note, saying how far the run got when it stopped partway."""
+    where = f" after {ran} of {frames} frames" if ran else ""
+    return f"advance_frames failed{where}: {reason}"
+
+
 async def _input_advance_frames(
     native: NativeMCPClient,
     ra: RetroArchClient,
@@ -905,15 +910,9 @@ async def _input_advance_frames(
             pre_state = (await ra.get_status()).state
         except (OSError, TimeoutError, RuntimeError, ValueError) as err:
             detect_failure = str(err)
-    try:
-        result = await native.call_tool("RUN_FRAMES", {"count": frames})
-    except (OSError, TimeoutError, RuntimeError, ValueError) as err:
-        return f"advance_frames failed: {err}"
-    if result.get("isError"):
-        message = "".join(
-            block.get("text", "") for block in result.get("content", []) if isinstance(block, dict)
-        )
-        return f"advance_frames failed: {message.strip() or 'RUN_FRAMES reported an error'}"
+    ran, failure = await native.run_frames(frames)
+    if failure is not None:
+        return _advance_frames_failed(ran, frames, failure)
     advanced = f"advanced {frames} frames"
     if keep_paused:
         return f"{advanced}; paused — resume with retroarch_pause_toggle"
