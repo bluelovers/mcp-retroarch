@@ -30,17 +30,19 @@ SERVER_INSTRUCTIONS = (
     "RetroArch MCP server with three channels:\n"
     "• NCI (UDP 127.0.0.1:55355; `network_cmd_enable = true`): status, config, memory, control, savestates. "
     "Most mutating commands are fire-and-forget UDP (no ack; silently dropped if unreachable)—verify with "
-    "retroarch_get_status, memory reads, or screenshots. Commands that await a reply: ping, get_status, "
-    "get_config, read_memory, read_ram, write_memory, load_state_slot.\n"
+    "retroarch_get_status, retroarch_read_memory/retroarch_read_ram, or retroarch_screenshot. "
+    "Calls that await a reply: retroarch_ping, retroarch_get_status, retroarch_get_config, retroarch_read_memory, "
+    "retroarch_read_ram, retroarch_write_memory, retroarch_load_state_slot.\n"
     "• Network Gamepad (UDP 127.0.0.1:55400 + player; `network_remote_enable = true` and "
     "`network_remote_enable_user_p<N+1> = true`): fire-and-forget input. Two rules: "
     "(1) LATCHING — buttons and analog values persist until released or zeroed; "
     "(2) ONE DATAGRAM PER FRAME — at most one queued message is applied per frame per player "
     "(for frame-accurate scripting, pause and alternate one input call with retroarch_frame_advance).\n"
-    "• Built-in MCP server (HTTP 127.0.0.1:55357; nightly builds, `RETROARCH_MCP_TOKEN`): "
-    "dynamic surface via retroarch_native_list_tools / retroarch_native_call.\n"
+    "• Built-in MCP server (HTTP 127.0.0.1:55357; nightly builds; requires `RETROARCH_MCP_TOKEN`—"
+    "missing/invalid token answers HTTP 401): dynamic surface via retroarch_native_list_tools / retroarch_native_call.\n"
     "Memory spaces: `*_memory` uses the libretro core system memory map (preferred); `*_ram` uses the CHEEVOS "
-    "(achievements) space (fallback on 'no memory map defined'). Addresses are not interchangeable across APIs or cores."
+    "(achievements) space (fallback on 'no memory map defined'). Addresses are not interchangeable across APIs or cores.\n"
+    "Memory writes disable hardcore mode for the session. Save states bind to the exact ROM and core version."
 )
 
 BUTTON_NAME_LIST = ", ".join(BUTTON_IDS)
@@ -70,9 +72,8 @@ _INPUT_FRAME_SIZE_ENV = "RETROARCH_INPUT_FRAME_SIZE"
 _CAPTURE_FRAME_SCHEMA: dict[str, Any] = {
     "type": "boolean",
     "description": (
-        "Also return the current frame (inline PNG) when GET_FRAME succeeds. "
-        f"Unset falls back to the {_INPUT_CAPTURE_FRAME_ENV} environment setting "
-        "(values 1/true/yes/on enable it; otherwise off)."
+        "Attach current frame screenshot if available; "
+        f"(default: {_INPUT_CAPTURE_FRAME_ENV})"
     ),
 }
 
@@ -81,9 +82,8 @@ _FRAME_SIZE_SCHEMA: dict[str, Any] = {
     "minimum": 64,
     "maximum": 640,
     "description": (
-        "The longest side of the captured frame in pixels (64–640); the built-in "
-        f"GET_FRAME scales down to fit. Unset falls back to the {_INPUT_FRAME_SIZE_ENV} "
-        "environment setting, then to the server's own default (320)."
+        "The longest side of the captured frame screenshot in pixels; "
+        f"default: {_INPUT_FRAME_SIZE_ENV} or 320)"
     ),
 }
 
@@ -92,42 +92,28 @@ TOOLS: list[types.Tool] = [
 
     types.Tool(
         name="retroarch_ping",
-        description="Check NCI connectivity and return the RetroArch version (succeeds even with no content loaded).",
+        description="Check NCI connectivity and return the RetroArch version.",
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_probe",
-        description=(
-            "Concurrently probe NCI UDP, Network Gamepad UDP, and built-in MCP HTTP channels. "
-            "Statuses: `open`, `open_unauthorized` (HTTP 401 — missing/invalid RETROARCH_MCP_TOKEN), "
-            "`open_error` (other non-2xx HTTP), or `closed`. "
-            "Side effect: zeroes the probed player's latched input."
-        ),
+        description="Check reachability of the NCI, Network Gamepad, and built-in MCP channels.",
         inputSchema={
             "type": "object",
             "properties": {
-                "player": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 20,
-                    "default": 0,
-                    "description": "Player index whose Network Gamepad port is probed.",
-                },
+                "player": _PLAYER_SCHEMA,
             },
             "additionalProperties": False,
         },
     ),
     types.Tool(
         name="retroarch_get_status",
-        description="Return run state (playing/paused), system ID, game basename, and CRC32, or 'No content loaded' at the menu.",
+        description="Return run state, system ID, game, and CRC32 (or 'No content loaded' at the menu).",
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_get_config",
-        description=(
-            "Read a whitelisted retroarch.cfg key (non-whitelisted keys error; list varies by build). "
-            "Exception: `screenshot_directory` falls back to deriving `<install_root>/screenshots` from sibling path keys."
-        ),
+        description="Read a whitelisted retroarch.cfg key (non-whitelisted keys error; list varies by build).",
         inputSchema={
             "type": "object",
             "required": ["name"],
@@ -135,12 +121,7 @@ TOOLS: list[types.Tool] = [
                 "name": {
                     "type": "string",
                     "minLength": 1,
-                    "description": (
-                        "Case-sensitive key. Common keys: `savefile_directory`, `savestate_directory`, "
-                        "`system_directory`, `cache_directory`, `log_dir`, `runtime_log_directory`, "
-                        "`core_assets_directory`, `netplay_nickname`, `video_fullscreen`, `video_vsync`, "
-                        "`audio_mute_enable`."
-                    ),
+                    "description": "Case-sensitive key.",
                 },
             },
             "additionalProperties": False,
@@ -152,8 +133,8 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_read_memory",
         description=(
-            "Read bytes from the core system memory map as a hex dump. "
-            "Works paused or running; may return fewer bytes across a region boundary."
+            "Read bytes from the core system memory map as a hex dump; "
+            "a read crossing a region boundary may return fewer bytes."
         ),
         inputSchema={
             "type": "object",
@@ -176,8 +157,8 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_read_ram",
         description=(
-            "Read bytes from the CHEEVOS address space as a hex dump. "
-            "Works paused or running; may return fewer bytes across a region boundary."
+            "Read bytes from the CHEEVOS address space as a hex dump; "
+            "a read crossing a region boundary may return fewer bytes."
         ),
         inputSchema={
             "type": "object",
@@ -204,8 +185,7 @@ TOOLS: list[types.Tool] = [
         name="retroarch_write_memory",
         description=(
             "Write bytes to the core system memory map. "
-            "DESTRUCTIVE; disables hardcore mode for the session and bypasses mapper/DMA logic. "
-            "Awaits and returns the actual written byte count (stops at read-only boundaries)."
+            "DESTRUCTIVE; stops at read-only boundaries."
         ),
         inputSchema={
             "type": "object",
@@ -230,8 +210,7 @@ TOOLS: list[types.Tool] = [
         name="retroarch_write_ram",
         description=(
             "Write bytes to the CHEEVOS address space. "
-            "DESTRUCTIVE; disables hardcore mode for the session and bypasses mapper/DMA logic. "
-            "No ack: cannot detect partial or rejected writes—verify with retroarch_read_ram."
+            "DESTRUCTIVE; no ack—verify with retroarch_read_ram."
         ),
         inputSchema={
             "type": "object",
@@ -257,19 +236,17 @@ TOOLS: list[types.Tool] = [
 
     types.Tool(
         name="retroarch_pause_toggle",
-        description="Toggle between playing and paused (no separate pause/unpause exists). Check retroarch_get_status first to reach a known state.",
+        description="Toggle between playing and paused (no separate pause/unpause exists).",
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_frame_advance",
-        description="Step forward one frame and stay paused. Only works while paused (silently ignored when running). Use save states for long skips.",
+        description="Step forward one frame and stay paused; only works while paused (silently ignored when running).",
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_get_frame",
-        description=(
-            "Return the running content's current frame screenshot as one inline PNG plus `GET_FRAME <w>x<h>` text; the NCI fallback adds the file path."
-        ),
+        description="Return the running content's current frame as an inline PNG.",
         inputSchema={
             "type": "object",
             "properties": {
@@ -280,24 +257,17 @@ TOOLS: list[types.Tool] = [
     ),
     types.Tool(
         name="retroarch_reset",
-        description="Soft-reset the loaded game (reset button, not power cycle; RAM/cart state may persist). Discards unsaved progress; ROM stays loaded.",
+        description="Soft-reset the loaded game (reset button, not power cycle): discards unsaved progress; RAM/cart state may persist.",
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_screenshot",
-        description=(
-            "Trigger an PNG screenshot and return a capture ID for retroarch_screenshot_result. "
-            "IDs live only in an in-memory LRU cache (lost on restart or eviction)."
-        ),
+        description="Trigger a PNG screenshot;",
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_screenshot_result",
-        description=(
-            "Fetch PNG image(s) for a capture ID from retroarch_screenshot. "
-            "Returns plain text (not an MCP error) with 5 recent IDs if unknown or if no file matched; "
-            "on match, returns paths plus PNG image blocks."
-        ),
+        description="Fetch the PNG image(s) for a capture ID returned by retroarch_screenshot.",
         inputSchema={
             "type": "object",
             "required": ["id"],
@@ -312,7 +282,7 @@ TOOLS: list[types.Tool] = [
     ),
     types.Tool(
         name="retroarch_show_message",
-        description="Show a single-line OSD notification for ~3s (cosmetic only; new calls replace previous).",
+        description="Show a single-line OSD notification for ~3s; a new message replaces the previous.",
         inputSchema={
             "type": "object",
             "required": ["message"],
@@ -320,7 +290,7 @@ TOOLS: list[types.Tool] = [
                 "message": {
                     "type": "string",
                     "minLength": 1,
-                    "description": r"Single-line UTF-8 text (≤80 chars recommended). Newlines (\n/\r) truncate on the wire; `%` and quotes are safe.",
+                    "description": r"Single-line UTF-8 text (≤80 chars recommended); newlines (\n/\r) truncate the message.",
                 },
             },
             "additionalProperties": False,
@@ -332,8 +302,8 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_save_state_current",
         description=(
-            "Save state to the current slot (0–9), overwriting it. Bound to the exact ROM and core version. "
-            "No direct save-to-slot exists—use retroarch_state_slot_plus/minus and track the slot client-side."
+            "Save state to the current slot (0–9), overwriting it. "
+            "No direct save-to-slot exists—use retroarch_state_slot_plus/minus."
         ),
         inputSchema={"type": "object", "properties": {}},
     ),
@@ -341,8 +311,7 @@ TOOLS: list[types.Tool] = [
         name="retroarch_load_state_current",
         description=(
             "Load state from the current slot (0–9), replacing live state. "
-            "Must match ROM and core version; empty slots are silently ignored. "
-            "Use retroarch_load_state_slot to avoid moving the slot pointer."
+            "Empty slots are silently ignored. Use retroarch_load_state_slot to avoid moving the slot pointer."
         ),
         inputSchema={"type": "object", "properties": {}},
     ),
@@ -350,8 +319,7 @@ TOOLS: list[types.Tool] = [
         name="retroarch_load_state_slot",
         description=(
             "Load state from an explicit slot without changing the current-slot pointer. "
-            "Replaces live state; must match ROM and core version. "
-            "Awaits a reply (timeout raises), but empty slots still report processed—verify with memory read or screenshot."
+            "Empty slots still report success—verify with a memory read or screenshot."
         ),
         inputSchema={
             "type": "object",
@@ -368,12 +336,12 @@ TOOLS: list[types.Tool] = [
     ),
     types.Tool(
         name="retroarch_state_slot_plus",
-        description="Increment the current save-slot pointer (+1; typically wraps 9 → 0). New slot is not reported—track client-side or watch the OSD.",
+        description="Increment the current save-slot pointer (wraps 9 → 0); the new slot is not reported.",
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_state_slot_minus",
-        description="Decrement the current save-slot pointer (-1; typically wraps 0 → 9). New slot is not reported—track client-side or watch the OSD.",
+        description="Decrement the current save-slot pointer (wraps 0 → 9); the new slot is not reported.",
         inputSchema={"type": "object", "properties": {}},
     ),
 
@@ -414,7 +382,7 @@ TOOLS: list[types.Tool] = [
     ),
     types.Tool(
         name="retroarch_input_release_all",
-        description="Zero all buttons and both analog sticks for a player in one packet (applied next frame).",
+        description="Release all buttons and both analog sticks for a player.",
         inputSchema={
             "type": "object",
             "properties": {
@@ -427,7 +395,7 @@ TOOLS: list[types.Tool] = [
     ),
     types.Tool(
         name="retroarch_input_set_analog",
-        description="Set one analog stick's X/Y position (sends two datagrams, applied on consecutive frames).",
+        description="Set one analog stick's X/Y position.",
         inputSchema={
             "type": "object",
             "required": ["stick", "x", "y"],
@@ -458,8 +426,8 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_input_tap",
         description=(
-            "Press, hold for hold_ms wall-clock time, then release. "
-            "RUNNING only—do not use while paused (compose press/frame_advance/release instead)."
+            "Press, hold for hold_ms, then release; running only—do not use while paused "
+            "(compose retroarch_input_press / retroarch_frame_advance / retroarch_input_release instead)."
         ),
         inputSchema={
             "type": "object",
@@ -485,18 +453,14 @@ TOOLS: list[types.Tool] = [
 
     types.Tool(
         name="retroarch_native_list_tools",
-        description=(
-            "List tools and inputSchemas on RetroArch's built-in MCP server (nightly builds). "
-            "Call before retroarch_native_call. Fails if disabled/unreachable or on HTTP 401 (RETROARCH_MCP_TOKEN missing/invalid)."
-        ),
+        description="List the tools and inputSchemas exposed by RetroArch's built-in MCP server.",
         inputSchema={"type": "object", "properties": {}},
     ),
     types.Tool(
         name="retroarch_native_call",
         description=(
-            "Invoke a tool on RetroArch's built-in MCP server (prefer curated retroarch_* tools when available). "
-            "Call retroarch_native_list_tools first. Transport/HTTP 401 errors raise; tool-level failures carry an '[isError]' prefix. "
-            "May return inline PNG image blocks."
+            "Invoke a tool on RetroArch's built-in MCP server (prefer the curated retroarch_* tools when available); "
+            "call retroarch_native_list_tools first."
         ),
         inputSchema={
             "type": "object",
