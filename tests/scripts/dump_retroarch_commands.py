@@ -117,6 +117,36 @@ NCI_COMMANDS = [
         "description": "Query a whitelisted RetroArch config value by name.",
         "reply": "GET_CONFIG_PARAM <name> <value>",
     },
+    {
+        "name": "OPTION",
+        "arguments": "show [option] | set <option> on|off|<decibels>",
+        "description": "Frontend options (pause, volume, …) read where their state lives now; set puts one in a state.",
+        "reply": "OPTION <name> <value> rows, tab separated, or OPTION ERROR <reason>",
+    },
+    {
+        "name": "CORE_OPTION",
+        "arguments": "show [key] | set <key> <value>",
+        "description": "The running core's own options; needs content running, without it CORE_OPTION ERROR no core is running.",
+        "reply": "CORE_OPTION <key> <value> <description> [| values] rows, tab separated, or CORE_OPTION ERROR <reason>",
+    },
+    {
+        "name": "INPUT",
+        "arguments": "set <player> <control> <value> | release [player] | show [player]",
+        "description": "Hold or release RetroPad buttons/axes for a player over their own controller, or read what is held.",
+        "reply": "<player>\\t<buttons>\\t<axes> — none for an empty field, axes as name=value tokens — or INPUT ERROR <reason>",
+    },
+    {
+        "name": "PRESS",
+        "arguments": "<player> <control>[+<control>...] <frames> [until <condition>]",
+        "description": "Hold the controls, run that many frames, let go; until runs on until the condition holds.",
+        "reply": "echoes the command, plus WATCH lines where any watch is set, or PRESS ERROR <reason>",
+    },
+    {
+        "name": "MENU",
+        "arguments": "show [from N] | open | close | select <index> | up | down | left | right | a [index] | b | type <text>",
+        "description": "RetroArch's own menu — cursor moves, entry actions and whole-line keyboard text; destructive (Quit, Close Content, Delete).",
+        "reply": "MENU <title>, PATH <path>, <index>\\t<label>\\t<value> rows, SELECTED n, COUNT n — CLOSED when shut — or MENU ERROR <reason>",
+    },
 ]
 
 

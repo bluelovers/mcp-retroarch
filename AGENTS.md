@@ -1,28 +1,3 @@
-# tests/cache 定義快取
-
-`tests/cache/` 存放三份 client 定義快取，產生腳本位於 `tests/scripts/`。三者的定義來源性質不同：
-
-| 快取檔 | 內容 | 來源性質 |
-| :--- | :--- | :--- |
-| `native_mcp_tools.json` | RetroArch 內建 MCP 伺服器的 30 個 tool 定義（含 `inputSchema`／`outputSchema`） | **即時抓取**：向 `http://127.0.0.1:55357/mcp` 發出 `tools/list` 請求；伺服器自身的表面為唯一來源 |
-| `retropad_definitions.json` | Network RetroPad 的靜態定義：`BUTTON_IDS`（16 個按鍵 ID）、`ANALOG_INDEX`、裝置 ID | **模組反射**：協定為 fire-and-forget UDP、沒有查詢通道，定義即 `src/mcp_retroarch/client/retropad.py` 的模組常數 |
-| `retroarch_nci_commands.json` | NCI (Network Control Interface) 的 17 個文字指令（wire 參數與回應形狀） | **人工整理**：NCI 沒有列舉端點，指令表面整理自 `src/mcp_retroarch/client/retroarch.py` 的方法 |
-
-> [!IMPORTANT]
-> **查詢 RetroArch 內建 MCP server 的 tool 概要時，可先查 `tests/cache/native_mcp_tools.json`**（含完整 `inputSchema`／`outputSchema`），不必向 `127.0.0.1:55357` 發 `tools/list` 連線；僅當快取過期或需確認即時表面時才重新執行 `dump_native_mcp_tools.py`。
-
-## 如何更新
-
-三支腳本皆透過專案根目錄的 `run-by-auto.bat` 執行（自動載入 `.env` 的環境變數）：
-
-```sh
-./run-by-auto.bat tests/scripts/dump_native_mcp_tools.py     # 需 RetroArch 在線
-./run-by-auto.bat tests/scripts/dump_retropad_definitions.py # 靜態輸出，無需連線
-./run-by-auto.bat tests/scripts/dump_retroarch_commands.py    # 靜態輸出，無需連線
-```
-
-`dump_native_mcp_tools.py` 需 RetroArch (nightly) 在線且啟用內建 MCP 伺服器（`mcp_server_enable = true`），bearer token 由 `.env` 的 `RETROARCH_MCP_TOKEN` 提供；host／port 可用 `RETROARCH_NATIVE_MCP_HOST`／`RETROARCH_NATIVE_MCP_PORT` 覆寫。另兩支腳本為純靜態輸出，不產生任何連線。
-
 # 術語 (Terminology)
 
 - **CORE（libretro core）**：由 `LOAD_CONTENT`／`CORE start` 載入的執行核心，**載入遊戲時會一併載入**；`CORE load` 與錯誤訊息 `CORE_OPTION ERROR no core is running: LOAD_CONTENT or CORE start starts one` 中的 core 皆指它。**不是**一般語意的「核心／core」，也與 `mcp_server_enable` 等啟動期設定無關。
@@ -30,12 +5,10 @@
 - **core prefix**：同一 core 所有 option key 共享的命名空間前綴（最長共同前綴切回 `_` 邊界，如 `snes9x_`、`mgba_`）；`tests/cache/core_options.json` 以此作上級分組，切換 core 是新增分組而非覆蓋。
 - **前端選項 (frontend option)**：`OPTION show`／`OPTION set` 讀寫的 RetroArch 自身開關（`pause`、`mute`、`volume`…），布林值形如 `on`/`off`。
 - **設定鍵 (config key)**：`GET_CONFIG_PARAM` 讀取的 retroarch.cfg 鍵；不支援的鍵回 `unsupported`（拒絕而非值），空值鍵的回應缺少尾隨空白、由 client 解析器抛出 `ValueError`。
-- **NCI (Network Control Interface)**：RetroArch 的 UDP 文字指令協定（預設 `127.0.0.1:55355`），本專案以 `RetroArchClient.query()` 送出、回 `<NAME> ...`／`<NAME> ERROR <reason>` 行；17 個指令的手工整理面見 `tests/cache/retroarch_nci_commands.json`。
+- **NCI (Network Control Interface)**：RetroArch 的 UDP 文字指令協定（預設 `127.0.0.1:55355`），本專案以 `RetroArchClient.query()` 送出、回 `<NAME> ...`／`<NAME> ERROR <reason>` 行；指令的手工整理面見 `tests/cache/retroarch_nci_commands.json`。
 - **retropad（Network RetroPad）**：fire-and-forget UDP 遙控協定（按鍵與類比輸入），**沒有查詢通道**，定義即 `src/mcp_retroarch/client/retropad.py` 的模組常數（快取 `tests/cache/retropad_definitions.json`）；由 `RetropadClient` 以 base port 55400 送出。
-- **原生 MCP (native/built-in MCP)**：RetroArch **內建**的 MCP 伺服器（nightly，`network/mcp_server.c`），HTTP `127.0.0.1:55357/mcp` + bearer token（`RETROARCH_MCP_TOKEN`），30 個 tool；client 為 `native_mcp.py`，文件 `docs/mcp-server.md`（快取於 `tests/cache/docs/mcp-server.md`）。與 NCI 是同一份 RetroArch 狀態的兩個窗口。
-- **專案 MCP (project MCP / mcp-retroarch)**：**本專案**對外提供的 MCP 伺服器（`python -m mcp_retroarch`，stdio transport），`register_tools` 將其 tool 轉譯到三個後端 client：NCI（`RetroArchClient`）、原生 MCP（`NativeMCPClient`）、retropad（`RetropadClient`）。供 AI caller 連線的是它，不是原生 MCP。
-
-`OPTION` 清單鍵、`GET_CONFIG_PARAM` 可讀鍵與 `CORE_OPTION` 清單鍵是三個不同範圍，交集很小；兩路比較結果記錄於 `tests/cache/option_vs_config_params.json`。
+- **原生 MCP (native/built-in MCP)**：RetroArch **內建**的 MCP 伺服器（nightly，`network/mcp_server.c`），HTTP `127.0.0.1:55357/mcp` + bearer token（`RETROARCH_MCP_TOKEN`）；client 為 `native_mcp.py`，文件 `docs/mcp-server.md`（快取於 `tests/cache/docs/mcp-server.md`）。與 NCI 是同一份 RetroArch 狀態的兩個窗口。
+- **專案 MCP (project MCP / mcp-retroarch)**：**本專案**對外提供的 MCP 伺服器（`python -m mcp_retroarch`，stdio transport），`register_tools` 將其 tool 轉譯到各後端 client：NCI（`RetroArchClient`）、原生 MCP（`NativeMCPClient`）、retropad（`RetropadClient`）。供 AI caller 連線的是它，不是原生 MCP。
 
 # 執行器腳本 (Runner Scripts)
 
@@ -68,3 +41,30 @@
 
 - **禁止未經授權查詢環境變數 (Environment Variables)**——不得讀取、列出或探測 `process.env`、shell 環境變數或 `.env` 內容；僅當任務明確依賴特定變數且已獲使用者授權時，才可最小範圍讀取。
 - **禁止未經授權查詢 OpenCode 設定 (OpenCode Settings)**——不得讀取 OpenCode 的設定檔、config、session 儲存或內部狀態；遭遇相關疑問時應直接向使用者請示，不得自行探索。
+
+# tests/cache 定義快取
+
+`tests/cache/` 存放 client 定義快取，產生腳本位於 `tests/scripts/`。各份的定義來源性質不同：
+
+| 快取檔 | 內容 | 來源性質 |
+| :--- | :--- | :--- |
+| `native_mcp_tools.json` | RetroArch 內建 MCP 伺服器的 tool 定義（含 `inputSchema`／`outputSchema`） | **即時抓取**：向 `http://127.0.0.1:55357/mcp` 發出 `tools/list` 請求；伺服器自身的表面為唯一來源 |
+| `retropad_definitions.json` | Network RetroPad 的靜態定義：`BUTTON_IDS`（按鍵 ID）、`ANALOG_INDEX`、裝置 ID | **模組反射**：協定為 fire-and-forget UDP、沒有查詢通道，定義即 `src/mcp_retroarch/client/retropad.py` 的模組常數 |
+| `retroarch_nci_commands.json` | NCI (Network Control Interface) 的文字指令（wire 參數與回應形狀） | **人工整理**：NCI 沒有列舉端點，指令表面整理自 `src/mcp_retroarch/client/retroarch.py` 的方法 |
+
+`OPTION` 清單鍵、`GET_CONFIG_PARAM` 可讀鍵與 `CORE_OPTION` 清單鍵分屬不同範圍，交集很小；比較結果記錄於 `tests/cache/option_vs_config_params.json`。
+
+> [!IMPORTANT]
+> **查詢 RetroArch 內建 MCP server 的 tool 概要時，可先查 `tests/cache/native_mcp_tools.json`**（含完整 `inputSchema`／`outputSchema`），不必向 `127.0.0.1:55357` 發 `tools/list` 連線；僅當快取過期或需確認即時表面時才重新執行 `dump_native_mcp_tools.py`。
+
+## 如何更新
+
+各支腳本皆透過專案根目錄的 `run-by-auto.bat` 執行（自動載入 `.env` 的環境變數）：
+
+```sh
+./run-by-auto.bat tests/scripts/dump_native_mcp_tools.py     # 需 RetroArch 在線
+./run-by-auto.bat tests/scripts/dump_retropad_definitions.py # 靜態輸出，無需連線
+./run-by-auto.bat tests/scripts/dump_retroarch_commands.py    # 靜態輸出，無需連線
+```
+
+`dump_native_mcp_tools.py` 需 RetroArch (nightly) 在線且啟用內建 MCP 伺服器（`mcp_server_enable = true`），bearer token 由 `.env` 的 `RETROARCH_MCP_TOKEN` 提供；host／port 可用 `RETROARCH_NATIVE_MCP_HOST`／`RETROARCH_NATIVE_MCP_PORT` 覆寫。
