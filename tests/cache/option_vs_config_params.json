@@ -1,0 +1,141 @@
+{
+  "same": {
+    "volume": "0.0",
+    "state_slot": "0",
+    "replay_slot": "0",
+    "active_replay": "0 0 0",
+    "savefile_directory": "D:\\Program Files (Game)\\Emulator\\RetroArch-Win64\\saves",
+    "savestate_directory": "D:\\Program Files (Game)\\Emulator\\RetroArch-Win64\\states",
+    "log_dir": "D:\\Program Files (Game)\\Emulator\\RetroArch-Win64\\logs",
+    "cache_directory": "T:\\TEMP",
+    "system_directory": "D:\\Program Files (Game)\\Emulator\\RetroArch-Win64\\system"
+  },
+  "different": {
+    "pause": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "fast_forward": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "slow_motion": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "mute": {
+      "OPTION": "on",
+      "GET_CONFIG_PARAM": "true"
+    },
+    "fps": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "statistics": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "fullscreen": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "shader": {
+      "OPTION": "on",
+      "GET_CONFIG_PARAM": "true"
+    },
+    "video_filter": {
+      "OPTION": "on",
+      "GET_CONFIG_PARAM": "true"
+    },
+    "rewind": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "runahead": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "preempt": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "vrr_runloop": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "turbo_fire": {
+      "OPTION": "on",
+      "GET_CONFIG_PARAM": "true"
+    },
+    "grab_mouse": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "game_focus": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "recording": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "streaming": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "cheevos_hardcore": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "cheevos_enable": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "loading": {
+      "OPTION": "off",
+      "GET_CONFIG_PARAM": "false"
+    },
+    "frame_count": {
+      "OPTION": "230670",
+      "GET_CONFIG_PARAM": "230671"
+    }
+  },
+  "unavailable": {
+    "system": {
+      "OPTION": "",
+      "GET_CONFIG_PARAM": "ValueError: unexpected GET_CONFIG_PARAM reply: GET_CONFIG_PARAM system"
+    },
+    "content": {
+      "OPTION": "",
+      "GET_CONFIG_PARAM": "ValueError: unexpected GET_CONFIG_PARAM reply: GET_CONFIG_PARAM content"
+    },
+    "runtime_log_directory": {
+      "OPTION": "",
+      "GET_CONFIG_PARAM": "ValueError: unexpected GET_CONFIG_PARAM reply: GET_CONFIG_PARAM runtime_log_directory"
+    },
+    "netplay_nickname": {
+      "OPTION": "",
+      "GET_CONFIG_PARAM": "ValueError: unexpected GET_CONFIG_PARAM reply: GET_CONFIG_PARAM netplay_nickname"
+    },
+    "mcp_server_enable": {
+      "OPTION": "OPTION ERROR no such option mcp_server_enable; OPTION show lists them",
+      "GET_CONFIG_PARAM": "unsupported"
+    },
+    "network_cmd_enable": {
+      "OPTION": "OPTION ERROR no such option network_cmd_enable; OPTION show lists them",
+      "GET_CONFIG_PARAM": "unsupported"
+    },
+    "network_remote_enable": {
+      "OPTION": "OPTION ERROR no such option network_remote_enable; OPTION show lists them",
+      "GET_CONFIG_PARAM": "unsupported"
+    },
+    "pause_nonactive": {
+      "OPTION": "OPTION ERROR no such option pause_nonactive; OPTION show lists them",
+      "GET_CONFIG_PARAM": "unsupported"
+    },
+    "pause_on_disconnect": {
+      "OPTION": "OPTION ERROR no such option pause_on_disconnect; OPTION show lists them",
+      "GET_CONFIG_PARAM": "unsupported"
+    }
+  }
+}
