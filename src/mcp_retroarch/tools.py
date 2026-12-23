@@ -5,7 +5,6 @@ import base64
 import datetime
 import json
 import mcp.types as types
-import os
 import struct
 import time
 import uuid
@@ -16,6 +15,19 @@ from mcp_retroarch.client.native_mcp import NativeMCPClient
 from mcp_retroarch.probe import format_probe_report, probe_all
 from mcp_retroarch.client.retroarch import RetroArchClient
 from mcp_retroarch.client.retropad import BUTTON_IDS, RetropadClient
+from mcp_retroarch.shared.capture.image import png_image_content
+from mcp_retroarch.shared.capture.native_call import try_native_call
+from mcp_retroarch.shared.capture.polling import (
+    SCREENSHOT_MATCH_WINDOW_SECONDS,
+    poll_screenshot_matches,
+)
+from mcp_retroarch.shared.config.settings import env_flag, env_int, env_int_or_none
+from mcp_retroarch.shared.protocol.memory import MEMORY_MAX_BYTES, format_memory_hex_bytes
+from mcp_retroarch.shared.protocol.retropad import (
+    PLAYER_INDEX_MAX,
+    PLAYER_INDEX_MIN,
+    player_index_from,
+)
 from typing import Any
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -49,9 +61,9 @@ _BUTTONS_SCHEMA: dict[str, Any] = {
 
 _PLAYER_SCHEMA: dict[str, Any] = {
     "type": "integer",
-    "minimum": 0,
-    "maximum": 20,
-    "default": 0,
+    "minimum": PLAYER_INDEX_MIN,
+    "maximum": PLAYER_INDEX_MAX,
+    "default": PLAYER_INDEX_MIN,
     "description": "0-based player index.",
 }
 
@@ -59,7 +71,6 @@ _PLAYER_SCHEMA: dict[str, Any] = {
 # deployment-wide defaults are environment settings so hosts can opt in
 # without every caller passing the flag or size.
 _INPUT_CAPTURE_FRAME_ENV = "RETROARCH_INPUT_CAPTURE_FRAME"
-_INPUT_CAPTURE_FRAME_ENV_TRUE = frozenset({"1", "true", "yes", "on"})
 _INPUT_FRAME_SIZE_ENV = "RETROARCH_INPUT_FRAME_SIZE"
 
 _CAPTURE_FRAME_SCHEMA: dict[str, Any] = {
@@ -144,7 +155,7 @@ TOOLS: list[types.Tool] = [
                 "length": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 4096,
+                    "maximum": MEMORY_MAX_BYTES,
                 },
             },
             "additionalProperties": False,
@@ -168,7 +179,7 @@ TOOLS: list[types.Tool] = [
                 "length": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 4096,
+                    "maximum": MEMORY_MAX_BYTES,
                 },
             },
             "additionalProperties": False,
@@ -196,7 +207,7 @@ TOOLS: list[types.Tool] = [
                     "type": "array",
                     "items": {"type": "integer", "minimum": 0, "maximum": 255},
                     "minItems": 1,
-                    "maxItems": 4096,
+                    "maxItems": MEMORY_MAX_BYTES,
                 },
             },
             "additionalProperties": False,
@@ -221,7 +232,7 @@ TOOLS: list[types.Tool] = [
                     "type": "array",
                     "items": {"type": "integer", "minimum": 0, "maximum": 255},
                     "minItems": 1,
-                    "maxItems": 4096,
+                    "maxItems": MEMORY_MAX_BYTES,
                 },
             },
             "additionalProperties": False,
@@ -572,10 +583,7 @@ _SCREENSHOT_ID_CACHE: OrderedDict[str, _ScreenshotCapture] = OrderedDict()
 
 _SCREENSHOT_ID_CACHE_LIMIT_DEFAULT = 50
 _SCREENSHOT_ID_RECENT_LIST_LIMIT = 5
-_SCREENSHOT_RESULT_WINDOW_SECONDS = 3.0
-_SCREENSHOT_RESULT_MAX_IMAGES = 3
 _SCREENSHOT_RESULT_WRITE_WAIT_SECONDS = 5.0
-_SCREENSHOT_RESULT_POLL_INTERVAL_SECONDS = 0.25
 # The get-frame wrapper's NCI fallback resolves inside a shorter window than
 # the standalone result flow's ~5s poll: its caller asked for one frame now.
 _GET_FRAME_NCI_WAIT_SECONDS = 3.0
@@ -585,7 +593,7 @@ def _screenshot_id_cache_limit() -> int:
     """The capture-ID cache cap, relaxable per deployment through the MCP
     server environment setting RETROARCH_SCREENSHOT_ID_CACHE_LIMIT.
     """
-    return int(os.environ.get("RETROARCH_SCREENSHOT_ID_CACHE_LIMIT", str(_SCREENSHOT_ID_CACHE_LIMIT_DEFAULT)))
+    return env_int("RETROARCH_SCREENSHOT_ID_CACHE_LIMIT", _SCREENSHOT_ID_CACHE_LIMIT_DEFAULT)
 
 
 def _register_screenshot_capture(file_path: str | None = None) -> str:
@@ -597,34 +605,6 @@ def _register_screenshot_capture(file_path: str | None = None) -> str:
     while len(_SCREENSHOT_ID_CACHE) > _screenshot_id_cache_limit():
         _SCREENSHOT_ID_CACHE.popitem(last=False)
     return capture_id
-
-
-def _match_screenshot_files(candidates: list[str], capture_time: float) -> list[tuple[float, str]]:
-    """Collect PNG files whose modification time falls within the ±3-second
-    window around the capture timestamp, nearest-first, capped at three."""
-    matches: list[tuple[float, str]] = []
-    for directory in candidates:
-        try:
-            names = os.listdir(directory)
-        except OSError:
-            continue
-        for name in names:
-            if not name.lower().endswith(".png"):
-                continue
-            path = os.path.join(directory, name)
-            try:
-                st = os.stat(path)
-            except OSError:
-                continue
-            # A zero-byte file means the PNG write is still in flight — a
-            # written PNG is never empty, so skip it and let the poll loop
-            # keep waiting rather than returning an empty image.
-            if st.st_size == 0:
-                continue
-            if abs(st.st_mtime - capture_time) <= _SCREENSHOT_RESULT_WINDOW_SECONDS:
-                matches.append((st.st_mtime, path))
-    matches.sort(key=lambda item: abs(item[0] - capture_time))
-    return matches[:_SCREENSHOT_RESULT_MAX_IMAGES]
 
 
 def _screenshot_file_from_native(result: dict[str, Any]) -> str | None:
@@ -649,15 +629,8 @@ async def _screenshot_capture_response(ra: RetroArchClient, native: NativeMCPCli
     the fallback for when that channel is absent or fails — stable builds,
     which have no built-in server, can only use it.
     """
-    result: dict[str, Any] | None = None
-    try:
-        result = await native.call_tool("SCREENSHOT")
-    except (OSError, TimeoutError, RuntimeError, ValueError):
-        # Any failure of the built-in channel — unreachable, rejected token,
-        # HTTP/JSON-RPC error, unexpected reply shape — leaves the NCI path
-        # below to still get the shot.
-        pass
-    if isinstance(result, dict) and not result.get("isError"):
+    result = await try_native_call(native, "SCREENSHOT")
+    if result is not None:
         capture_id = _register_screenshot_capture(_screenshot_file_from_native(result))
         note = _ok(
             f"Screenshot captured — ID: {capture_id}. "
@@ -689,7 +662,7 @@ def _get_frame_blocks(data: bytes, file_path: str | None) -> list[types.ContentB
     if file_path is not None:
         text = f"{text}\n{file_path}"
     return [
-        types.ImageContent(type="image", data=base64.b64encode(data).decode("ascii"), mimeType="image/png"),
+        png_image_content(data),
         types.TextContent(type="text", text=text),
     ]
 
@@ -709,13 +682,9 @@ async def _get_frame_response(native: NativeMCPClient, ra: RetroArchClient, size
     server's GET_FRAME takes a `size` argument, 64–640); None leaves it
     to the server's own default.
     """
-    result: dict[str, Any] | None = None
     arguments: dict[str, Any] | None = {"size": size} if size is not None else None
-    try:
-        result = await native.call_tool("GET_FRAME", arguments)
-    except (OSError, TimeoutError, RuntimeError, ValueError):
-        pass
-    if isinstance(result, dict) and not result.get("isError"):
+    result = await try_native_call(native, "GET_FRAME", arguments)
+    if result is not None:
         images = [block for block in _native_result_blocks(result) if isinstance(block, types.ImageContent)]
         if images:
             return _get_frame_blocks(base64.b64decode(images[0].data), None)
@@ -723,13 +692,7 @@ async def _get_frame_response(native: NativeMCPClient, ra: RetroArchClient, size
     await ra.screenshot()
     candidates = await _screenshot_directory_candidates(ra)
     capture_time = _SCREENSHOT_ID_CACHE[capture_id].timestamp
-    deadline = time.monotonic() + _GET_FRAME_NCI_WAIT_SECONDS
-    matches: list[tuple[float, str]] = []
-    while True:
-        matches = _match_screenshot_files(candidates, capture_time)
-        if matches or time.monotonic() >= deadline:
-            break
-        await asyncio.sleep(_SCREENSHOT_RESULT_POLL_INTERVAL_SECONDS)
+    matches = await poll_screenshot_matches(candidates, capture_time, _GET_FRAME_NCI_WAIT_SECONDS)
     if not matches:
         raise RuntimeError(
             f"no frame available: the built-in MCP server's GET_FRAME failed and no screenshot file "
@@ -748,8 +711,7 @@ def _input_frame_size_request(arguments: dict[str, Any]) -> int | None:
     requested = arguments.get("frame_size")
     if requested is not None:
         return int(requested)
-    raw = os.environ.get(_INPUT_FRAME_SIZE_ENV, "").strip()
-    return int(raw) if raw else None
+    return env_int_or_none(_INPUT_FRAME_SIZE_ENV)
 
 
 def _input_capture_frame_requested(arguments: dict[str, Any]) -> bool:
@@ -759,7 +721,7 @@ def _input_capture_frame_requested(arguments: dict[str, Any]) -> bool:
     requested = arguments.get("capture_frame")
     if requested is not None:
         return bool(requested)
-    return os.environ.get(_INPUT_CAPTURE_FRAME_ENV, "").strip().lower() in _INPUT_CAPTURE_FRAME_ENV_TRUE
+    return env_flag(_INPUT_CAPTURE_FRAME_ENV)
 
 
 async def _input_reply(
@@ -815,17 +777,11 @@ async def _screenshot_result_response(ra: RetroArchClient, capture_id: str) -> l
             summary = f"Screenshot file for capture ID '{capture_id}':\n  {file_path}"
             return [
                 types.TextContent(type="text", text=summary),
-                types.ImageContent(type="image", data=base64.b64encode(data).decode("ascii"), mimeType="image/png"),
+                png_image_content(data),
             ]
 
     candidates = await _screenshot_directory_candidates(ra)
-    matches: list[tuple[float, str]] = []
-    deadline = time.monotonic() + _SCREENSHOT_RESULT_WRITE_WAIT_SECONDS
-    while True:
-        matches = _match_screenshot_files(candidates, capture_time)
-        if matches or time.monotonic() >= deadline:
-            break
-        await asyncio.sleep(_SCREENSHOT_RESULT_POLL_INTERVAL_SECONDS)
+    matches = await poll_screenshot_matches(candidates, capture_time, _SCREENSHOT_RESULT_WRITE_WAIT_SECONDS)
 
     if not matches:
         return _ok(
@@ -835,16 +791,14 @@ async def _screenshot_result_response(ra: RetroArchClient, capture_id: str) -> l
         )
 
     summary = (
-        f"Matched {len(matches)} screenshot file(s) within ±{_SCREENSHOT_RESULT_WINDOW_SECONDS:g}s "
+        f"Matched {len(matches)} screenshot file(s) within ±{SCREENSHOT_MATCH_WINDOW_SECONDS:g}s "
         "of the capture timestamp:\n" + "\n".join(f"  {path}" for _, path in matches)
     )
     blocks: list[types.ContentBlock] = [types.TextContent(type="text", text=summary)]
     for _, path in matches:
         with open(path, "rb") as fh:
             data = fh.read()
-        blocks.append(
-            types.ImageContent(type="image", data=base64.b64encode(data).decode("ascii"), mimeType="image/png")
-        )
+        blocks.append(png_image_content(data))
     return blocks
 
 
@@ -896,7 +850,7 @@ def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient, nat
                 return _ok(f"OK — RetroArch {v}")
 
             case "retroarch_probe":
-                player = int(p.get("player", 0))
+                player = player_index_from(p)
                 probes = await probe_all(ra, pad, native, player)
                 return _ok(format_probe_report(probes))
 
@@ -919,12 +873,12 @@ def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient, nat
 
             case "retroarch_read_memory":
                 data = await ra.read_memory(p["address"], p["length"])
-                hex_str = " ".join(f"{b:02X}" for b in data)
+                hex_str = format_memory_hex_bytes(data, uppercase=True)
                 return _ok(f"{_addr_hex(p['address'])} [{len(data)} bytes]:\n{hex_str}")
 
             case "retroarch_read_ram":
                 data = await ra.read_ram(p["address"], p["length"])
-                hex_str = " ".join(f"{b:02X}" for b in data)
+                hex_str = format_memory_hex_bytes(data, uppercase=True)
                 return _ok(f"{_addr_hex(p['address'])} [{len(data)} bytes, CHEEVOS]:\n{hex_str}")
 
             case "retroarch_write_memory":
@@ -981,31 +935,31 @@ def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient, nat
                 return _ok("Decremented current slot")
 
             case "retroarch_input_press":
-                player = int(p.get("player", 0))
+                player = player_index_from(p)
                 buttons: list[str] = p["buttons"]
                 await pad.press_buttons(buttons, player)
                 return await _input_reply(f"Pressed {'+'.join(buttons)} (player {player})", p, native, ra)
 
             case "retroarch_input_release":
-                player = int(p.get("player", 0))
+                player = player_index_from(p)
                 buttons = p["buttons"]
                 await pad.release_buttons(buttons, player)
                 return await _input_reply(f"Released {'+'.join(buttons)} (player {player})", p, native, ra)
 
             case "retroarch_input_release_all":
-                player = int(p.get("player", 0))
+                player = player_index_from(p)
                 await pad.release_all(player)
                 return await _input_reply(f"Released all input (player {player})", p, native, ra)
 
             case "retroarch_input_set_analog":
-                player = int(p.get("player", 0))
+                player = player_index_from(p)
                 await pad.set_analog(p["stick"], p["x"], p["y"], player)
                 return await _input_reply(
                     f"Analog {p['stick']} set to ({p['x']}, {p['y']}) (player {player})", p, native, ra
                 )
 
             case "retroarch_input_tap":
-                player = int(p.get("player", 0))
+                player = player_index_from(p)
                 hold_ms = int(p.get("hold_ms", 100))
                 buttons = p["buttons"]
                 await pad.press_buttons(buttons, player)

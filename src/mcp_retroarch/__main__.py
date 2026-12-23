@@ -7,16 +7,24 @@ from mcp_retroarch import __version__
 from mcp_retroarch.client.native_mcp import NativeMCPClient
 from mcp_retroarch.client.retroarch import RetroArchClient
 from mcp_retroarch.client.retropad import RetropadClient
+from mcp_retroarch.shared.config.settings import (
+    DEFAULT_NATIVE_MCP_PORT,
+    DEFAULT_NCI_PORT,
+    DEFAULT_RETROPAD_BASE_PORT,
+    DEFAULT_RETROARCH_HOST,
+    env_int,
+    env_str,
+)
 from mcp_retroarch.tools import SERVER_INSTRUCTIONS, register_tools
 
 
 async def _run() -> None:
-    host = os.environ.get("RETROARCH_HOST", "127.0.0.1")
-    port = int(os.environ.get("RETROARCH_PORT", "55355"))
-    retropad_host = os.environ.get("RETROARCH_RETROPAD_HOST", host)
-    retropad_base_port = int(os.environ.get("RETROARCH_RETROPAD_BASE_PORT", "55400"))
-    native_mcp_host = os.environ.get("RETROARCH_NATIVE_MCP_HOST", host)
-    native_mcp_port = int(os.environ.get("RETROARCH_NATIVE_MCP_PORT", "55357"))
+    host = env_str("RETROARCH_HOST", DEFAULT_RETROARCH_HOST)
+    port = env_int("RETROARCH_PORT", DEFAULT_NCI_PORT)
+    retropad_host = env_str("RETROARCH_RETROPAD_HOST", host)
+    retropad_base_port = env_int("RETROARCH_RETROPAD_BASE_PORT", DEFAULT_RETROPAD_BASE_PORT)
+    native_mcp_host = env_str("RETROARCH_NATIVE_MCP_HOST", host)
+    native_mcp_port = env_int("RETROARCH_NATIVE_MCP_PORT", DEFAULT_NATIVE_MCP_PORT)
     # The deployment supplies the bearer token via RETROARCH_MCP_TOKEN (RetroArch
     # generates it on first start); without one the built-in server answers HTTP
     # 401, which retroarch_probe reports as open_unauthorized rather than

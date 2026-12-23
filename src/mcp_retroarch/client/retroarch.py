@@ -23,6 +23,19 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
+from mcp_retroarch.shared.config.settings import (
+    DEFAULT_CLIENT_TIMEOUT_SECONDS,
+    DEFAULT_NCI_PORT,
+    DEFAULT_RETROARCH_HOST,
+)
+from mcp_retroarch.shared.protocol.memory import (
+    format_memory_command,
+    format_memory_hex_bytes,
+    validate_memory_read_length,
+    validate_memory_write_size,
+)
+from mcp_retroarch.shared.protocol.options import parse_option_values
+
 
 @dataclass
 class EmuStatus:
@@ -54,7 +67,7 @@ class CoreOption:
             key=row[0],
             value=row[1],
             description=row[2] if len(row) > 2 else "",
-            values=tuple(row[3].split("|")) if len(row) > 3 and row[3] else (),
+            values=parse_option_values(row[3]) if len(row) > 3 else (),
         )
 
 
@@ -93,9 +106,9 @@ class RetroArchClient:
 
     def __init__(
         self,
-        host: str = "127.0.0.1",
-        port: int = 55355,
-        timeout: float = 5.0,
+        host: str = DEFAULT_RETROARCH_HOST,
+        port: int = DEFAULT_NCI_PORT,
+        timeout: float = DEFAULT_CLIENT_TIMEOUT_SECONDS,
     ) -> None:
         self.host = host
         self.port = port
@@ -182,33 +195,22 @@ class RetroArchClient:
 
     async def read_memory(self, addr: int, length: int) -> bytes:
         """Memory read via libretro's system memory map (preferred)."""
-        if length <= 0:
-            raise ValueError("length must be positive")
-        if length > 4096:
-            raise ValueError("length exceeds 4096 byte limit")
-        cmd = f"READ_CORE_MEMORY 0x{addr:x} {length}"
-        r = (await self.query(cmd)).decode().strip()
-        return _parse_memory_reply(r, "READ_CORE_MEMORY", length)
+        return await self._read_memory_space("READ_CORE_MEMORY", addr, length)
 
     async def read_ram(self, addr: int, length: int) -> bytes:
         """Memory read via the achievements (CHEEVOS) address space."""
-        if length <= 0:
-            raise ValueError("length must be positive")
-        if length > 4096:
-            raise ValueError("length exceeds 4096 byte limit")
-        cmd = f"READ_CORE_RAM 0x{addr:x} {length}"
-        r = (await self.query(cmd)).decode().strip()
-        return _parse_memory_reply(r, "READ_CORE_RAM", length)
+        return await self._read_memory_space("READ_CORE_RAM", addr, length)
+
+    async def _read_memory_space(self, command: str, addr: int, length: int) -> bytes:
+        validate_memory_read_length(length)
+        r = (await self.query(format_memory_command(command, addr, length))).decode().strip()
+        return _parse_memory_reply(r, command, length)
 
     async def write_memory(self, addr: int, data: bytes | list[int]) -> int:
         """Memory write via libretro's system memory map (preferred)."""
-        if len(data) == 0:
-            raise ValueError("at least one byte required")
-        if len(data) > 4096:
-            raise ValueError("byte count exceeds 4096 limit")
-        hex_bytes = " ".join(f"{b:02x}" for b in data)
-        cmd = f"WRITE_CORE_MEMORY 0x{addr:x} {hex_bytes}"
-        r = (await self.query(cmd)).decode().strip()
+        validate_memory_write_size(len(data))
+        hex_bytes = format_memory_hex_bytes(data)
+        r = (await self.query(format_memory_command("WRITE_CORE_MEMORY", addr, hex_bytes))).decode().strip()
         # "WRITE_CORE_MEMORY <addr> <bytes_written>" or "<addr> -1 <error>"
         m = re.match(r"^WRITE_CORE_MEMORY\s+\S+\s+(-?\d+)(?:\s+(.+))?$", r)
         if not m:
@@ -220,12 +222,9 @@ class RetroArchClient:
 
     async def write_ram(self, addr: int, data: bytes | list[int]) -> None:
         """Memory write via CHEEVOS address space. No reply — fire-and-forget."""
-        if len(data) == 0:
-            raise ValueError("at least one byte required")
-        if len(data) > 4096:
-            raise ValueError("byte count exceeds 4096 limit")
-        hex_bytes = " ".join(f"{b:02x}" for b in data)
-        await self.send(f"WRITE_CORE_RAM 0x{addr:x} {hex_bytes}")
+        validate_memory_write_size(len(data))
+        hex_bytes = format_memory_hex_bytes(data)
+        await self.send(format_memory_command("WRITE_CORE_RAM", addr, hex_bytes))
 
     # ── Emulator control (all fire-and-forget) ─────────────────────────────
 

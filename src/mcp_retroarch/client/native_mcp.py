@@ -54,6 +54,12 @@ import urllib.request
 from typing import Any, Literal
 
 from mcp_retroarch.client.retroarch import CoreOption
+from mcp_retroarch.shared.config.settings import (
+    DEFAULT_CLIENT_TIMEOUT_SECONDS,
+    DEFAULT_NATIVE_MCP_PORT,
+    DEFAULT_RETROARCH_HOST,
+)
+from mcp_retroarch.shared.protocol.options import parse_option_values
 
 # The protocol revision the built-in server's stateless transport expects:
 # every request names it in params._meta, and the MCP-Protocol-Version
@@ -111,7 +117,7 @@ def _core_option_from_row(row: dict[str, Any]) -> CoreOption:
         key=str(row["key"]),
         value=str(row["value"]),
         description=str(row.get("description", "")),
-        values=tuple(str(values).split("|")) if values else (),
+        values=parse_option_values(str(values)) if values else (),
     )
 
 
@@ -120,10 +126,10 @@ class NativeMCPClient:
 
     def __init__(
         self,
-        host: str = "127.0.0.1",
-        port: int = 55357,
+        host: str = DEFAULT_RETROARCH_HOST,
+        port: int = DEFAULT_NATIVE_MCP_PORT,
         token: str | None = None,
-        timeout: float = 5.0,
+        timeout: float = DEFAULT_CLIENT_TIMEOUT_SECONDS,
     ) -> None:
         self.host = host
         self.port = port

@@ -38,6 +38,9 @@ import asyncio
 import socket
 import struct
 
+from mcp_retroarch.shared.config.settings import DEFAULT_RETROARCH_HOST, DEFAULT_RETROPAD_BASE_PORT
+from mcp_retroarch.shared.protocol.retropad import PLAYER_INDEX_MAX, PLAYER_INDEX_MIN
+
 RETRO_DEVICE_JOYPAD = 1
 RETRO_DEVICE_ANALOG = 2
 
@@ -112,7 +115,7 @@ def encode_remote_message(port: int, device: int, index: int, id: int, state: in
 class RetropadClient:
     """Fire-and-forget UDP sender for RetroArch's Network Gamepad receiver."""
 
-    def __init__(self, host: str = "127.0.0.1", base_port: int = 55400) -> None:
+    def __init__(self, host: str = DEFAULT_RETROARCH_HOST, base_port: int = DEFAULT_RETROPAD_BASE_PORT) -> None:
         self.host = host
         self.base_port = base_port
         self._socket: socket.socket | None = None
@@ -133,8 +136,8 @@ class RetropadClient:
         return self._socket
 
     async def _send_raw(self, payload: bytes, player: int) -> None:
-        if not isinstance(player, int) or player < 0 or player > 20:
-            raise ValueError(f"player must be an integer 0-20, got {player!r}")
+        if not isinstance(player, int) or player < PLAYER_INDEX_MIN or player > PLAYER_INDEX_MAX:
+            raise ValueError(f"player must be an integer {PLAYER_INDEX_MIN}-{PLAYER_INDEX_MAX}, got {player!r}")
         sock = self._ensure_socket()
         loop = asyncio.get_running_loop()
         await loop.sock_sendto(sock, payload, (self.host, self.base_port + player))
