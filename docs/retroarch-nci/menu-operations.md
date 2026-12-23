@@ -107,6 +107,12 @@ COUNT 20
 -32602: Parameter "action" is one of show|open|close|select|up|down|left|right|a|b|type
 ```
 
+## 關閉後的狀態保留與滑鼠追蹤
+
+實測：`close` 後再 `open`，回到與關閉前相同的層級——狀態與路徑會保留。（該次實測是從頂層主選單關閉的，重開後仍為頂層主選單；層級與路徑會隨關閉時的位置而定，非固定回到頂層。）
+
+測試時亦觀察到無任何移動指令下 SELECTED 漂移（`open` 回報 0，其後 `show` 穩定為 1）。成因：RetroArch 會追蹤滑鼠移動——即使使用者沒有在操作 RetroArch，滑鼠方向也會移動選單選取。因此 SELECTED 與預期不符時，先懷疑滑鼠追蹤，而非狀態保留失敗。
+
 ## 狀態轉換實測
 
 | 步驟 | 動作 | 回應 | 確認狀態 |
