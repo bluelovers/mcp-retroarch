@@ -30,6 +30,10 @@
 - **core prefix**：同一 core 所有 option key 共享的命名空間前綴（最長共同前綴切回 `_` 邊界，如 `snes9x_`、`mgba_`）；`tests/cache/core_options.json` 以此作上級分組，切換 core 是新增分組而非覆蓋。
 - **前端選項 (frontend option)**：`OPTION show`／`OPTION set` 讀寫的 RetroArch 自身開關（`pause`、`mute`、`volume`…），布林值形如 `on`/`off`。
 - **設定鍵 (config key)**：`GET_CONFIG_PARAM` 讀取的 retroarch.cfg 鍵；不支援的鍵回 `unsupported`（拒絕而非值），空值鍵的回應缺少尾隨空白、由 client 解析器抛出 `ValueError`。
+- **NCI (Network Control Interface)**：RetroArch 的 UDP 文字指令協定（預設 `127.0.0.1:55355`），本專案以 `RetroArchClient.query()` 送出、回 `<NAME> ...`／`<NAME> ERROR <reason>` 行；17 個指令的手工整理面見 `tests/cache/retroarch_nci_commands.json`。
+- **retropad（Network RetroPad）**：fire-and-forget UDP 遙控協定（按鍵與類比輸入），**沒有查詢通道**，定義即 `src/mcp_retroarch/client/retropad.py` 的模組常數（快取 `tests/cache/retropad_definitions.json`）；由 `RetropadClient` 以 base port 55400 送出。
+- **原生 MCP (native/built-in MCP)**：RetroArch **內建**的 MCP 伺服器（nightly，`network/mcp_server.c`），HTTP `127.0.0.1:55357/mcp` + bearer token（`RETROARCH_MCP_TOKEN`），30 個 tool；client 為 `native_mcp.py`，文件 `docs/mcp-server.md`（快取於 `tests/cache/docs/mcp-server.md`）。與 NCI 是同一份 RetroArch 狀態的兩個窗口。
+- **專案 MCP (project MCP / mcp-retroarch)**：**本專案**對外提供的 MCP 伺服器（`python -m mcp_retroarch`，stdio transport），`register_tools` 將其 tool 轉譯到三個後端 client：NCI（`RetroArchClient`）、原生 MCP（`NativeMCPClient`）、retropad（`RetropadClient`）。供 AI caller 連線的是它，不是原生 MCP。
 
 `OPTION` 清單鍵、`GET_CONFIG_PARAM` 可讀鍵與 `CORE_OPTION` 清單鍵是三個不同範圍，交集很小；兩路比較結果記錄於 `tests/cache/option_vs_config_params.json`。
 

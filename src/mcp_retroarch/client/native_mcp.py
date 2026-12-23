@@ -38,7 +38,9 @@
 #   * No hand-parsed protocol (unlike both UDP clients) — the server's
 #     tools/list is the source of truth for its tool surface and each
 #     tool's typed inputSchema, so this client only bridges transport and
-#     JSON-RPC framing.
+#     JSON-RPC framing. OPTION and CORE_OPTION are the one exception: as
+#     row-answering tools with typed parameters they get named methods
+#     mirroring the UDP client's, which read structuredContent.rows.
 #
 # A stdio transport also exists (launch RetroArch with --mcp-stdio;
 # newline-delimited JSON-RPC on stdin/stdout, no token needed), but those
@@ -49,7 +51,9 @@ import asyncio
 import json
 import urllib.error
 import urllib.request
-from typing import Any
+from typing import Any, Literal
+
+from mcp_retroarch.client.retroarch import CoreOption
 
 # The protocol revision the built-in server's stateless transport expects:
 # every request names it in params._meta, and the MCP-Protocol-Version
@@ -94,6 +98,21 @@ def _unwrap_jsonrpc(raw: bytes, content_type: str) -> Any:
     if response is None:
         raise ValueError("the built-in MCP server's event stream carried no JSON-RPC payload")
     return response
+
+
+def _core_option_from_row(row: dict[str, Any]) -> CoreOption:
+    """Build a CoreOption from one structuredContent row.
+
+    `values` is the `|`-separated string the schema gives only where the
+    option was asked for by key — absent elsewhere, as in the UDP replies.
+    """
+    values = row.get("values")
+    return CoreOption(
+        key=str(row["key"]),
+        value=str(row["value"]),
+        description=str(row.get("description", "")),
+        values=tuple(str(values).split("|")) if values else (),
+    )
 
 
 class NativeMCPClient:
@@ -198,8 +217,9 @@ class NativeMCPClient:
         The surface spans GET_STATUS, GET_FRAME, SCREENSHOT, STATE,
         RUN_FRAMES, PRESS, RUN_UNTIL, STEPS, WATCH, and others; each tool's
         parameters are named and typed in its inputSchema. The server is the
-        source of truth for its own surface, so nothing is redeclared
-        client-side.
+        source of truth for its own surface, so nothing else is redeclared
+        client-side — OPTION and CORE_OPTION are the named-method exception
+        noted in the header.
         """
         result = await self._request("tools/list", {})
         if isinstance(result, dict):
@@ -225,3 +245,68 @@ class NativeMCPClient:
         if isinstance(result, dict):
             return result
         raise ValueError(f"unexpected tools/call result for {name!r}: {result!r}")
+
+    # ── OPTION / CORE_OPTION ───────────────────────────────────────────────
+
+    async def _option_rows(self, tool: str, arguments: dict[str, Any]) -> list[dict[str, Any]]:
+        """Call an option tool and return its structuredContent rows.
+
+        Tool-level failures (no such option, no core running) arrive as
+        `isError: true` with the server's message in the content — the same
+        fact the UDP clients see as `<NAME> ERROR <reason>`, so they raise
+        here rather than pass through as data.
+        """
+        result = await self.call_tool(tool, arguments)
+        if result.get("isError"):
+            message = "".join(
+                block.get("text", "") for block in result.get("content", []) if isinstance(block, dict)
+            )
+            raise RuntimeError(f"{tool} failed: {message.strip()}")
+        structured = result.get("structuredContent")
+        rows = structured.get("rows") if isinstance(structured, dict) else None
+        if not isinstance(rows, list):
+            raise ValueError(f"unexpected {tool} result without rows: {result!r}")
+        return rows
+
+    async def option_show(self, option: str | None = None) -> dict[str, str]:
+        """The `OPTION` tool's `show` — frontend options as name -> state; with a
+        name, that option alone, as `OPTION show` answers it over UDP.
+        """
+        arguments: dict[str, Any] = {"action": "show"}
+        if option is not None:
+            arguments["option"] = option
+        rows = await self._option_rows("OPTION", arguments)
+        return {str(row["option"]): str(row["value"]) for row in rows}
+
+    async def option_set(self, option: str, state: Literal["on", "off"] | float) -> str:
+        """The `OPTION` tool's `set` — the state the option ended up in; `volume`
+        takes decibels as `value` in place of a state.
+        """
+        arguments: dict[str, Any] = {"action": "set", "option": option}
+        if isinstance(state, str):
+            arguments["state"] = state
+        else:
+            arguments["value"] = state
+        rows = await self._option_rows("OPTION", arguments)
+        if not rows or "value" not in rows[0]:
+            raise ValueError(f"unexpected OPTION set result: {rows!r}")
+        return str(rows[0]["value"])
+
+    async def core_option_show(self, key: str | None = None) -> dict[str, CoreOption]:
+        """The `CORE_OPTION` tool's `show` — the running core's options; with a key,
+        that option plus the values it takes. Needs content running, as on UDP.
+        """
+        arguments: dict[str, Any] = {"action": "show"}
+        if key is not None:
+            arguments["option"] = key
+        rows = await self._option_rows("CORE_OPTION", arguments)
+        return {option.key: option for option in map(_core_option_from_row, rows)}
+
+    async def core_option_set(self, key: str, value: str) -> CoreOption:
+        """The `CORE_OPTION` tool's `set` — the option's line after asking for one of
+        the values `show` lists for the key.
+        """
+        rows = await self._option_rows("CORE_OPTION", {"action": "set", "option": key, "value": value})
+        if not rows:
+            raise ValueError(f"unexpected CORE_OPTION set result: {rows!r}")
+        return _core_option_from_row(rows[0])

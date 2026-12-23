@@ -58,9 +58,26 @@ OPTION show system_directory  → system_directory	D:\Program Files (Game)\Emula
 3. 因此這五個鍵是 `retroarch.cfg` 的啟動期設定，**既不在 NCI 的可讀白名單，也不在 OPTION 的選項清單**——只能透過 RetroArch GUI（Settings → Network 等）或手動編輯 `retroarch.cfg` 確認。
 4. 文件亦明言 "Which options a build has depends on what it was built with"——若未來 build 將這些鍵納入選項系統，`OPTION show` 的清單就會出現對應項目；屆時本文件的結論需同步更新。
 
+## 內建 MCP server 的選項清單（與 NCI 對照）
+
+`docs/mcp-server.md` 描述的內建 MCP server（HTTP `127.0.0.1:55357/mcp`）以 `OPTION`／`CORE_OPTION` 兩個 tool 暴露同族查詢，參數為具名型別（`action: show|set`、`option`、`state`/`value`），回應為 `structuredContent.rows`；`NativeMCPClient` 因此有與 `RetroArchClient` 同名的 typed 方法（`option_show`／`option_set`／`core_option_show`／`core_option_set`），為該檔「不逐 tool 宣告方法」立場的唯一例外。
+
+同一次 session 同時連兩個介面實測（探針 `T:\opencode\probe_native_option_lists.py`）：
+
+| 清單 | 內建 MCP | NCI | 鍵集合差異 |
+|---|---|---|---|
+| `OPTION show` | 35 | 35 | 無 |
+| `CORE_OPTION show` | 17（`mgba_*`，core 在跑時） | 17 | 無 |
+
+1. **同一份資料的兩個窗口**：兩邊鍵集合完全相同；共同鍵中僅 `frame_count` 值不同（讀取時刻不同，屬時變鍵）。
+2. **布林表示一致**：兩邊 `OPTION` 皆回 `on`/`off`——與 `GET_CONFIG_PARAM` 的 `true/false` 仍不同，值形狀差異只存在於 `GET_CONFIG_PARAM` 那一路。
+3. **失敗形狀不同**：內建 MCP 為 `isError: true` + content 文字，NCI 為 `<NAME> ERROR <reason>` 行；`NativeMCPClient._option_rows` 將前者轉成 `RuntimeError("<TOOL> failed: <reason>")`，與 NCI client 的失敗形狀對齊。
+4. 本文前段「五個啟動期鍵不可讀」的結論在內建 MCP 同樣成立：其 `OPTION` tool 與 NCI 同清單，自然也不含那五個鍵。
+
 ## 實測腳本
 
 查詢腳本與完整輸出位於系統臨時目錄（非專案產物）：
 
 - `T:\opencode\probe_nci_options.py` — 透過 `RetroArchClient.query()` 送出指令並列出原始回覆
 - `T:\opencode\option_replies.txt` — 十個查詢的原始輸出
+- `T:\opencode\probe_native_option_lists.py` — 同時連內建 MCP 與 NCI，比對 `OPTION`／`CORE_OPTION` 兩份清單與值
