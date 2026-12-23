@@ -112,8 +112,8 @@ _KEEP_PAUSED_SCHEMA: dict[str, Any] = {
     "type": "boolean",
     "default": False,
     "description": (
-        "With advance_frames: skip the state check and the auto-resume — the call ends "
-        "paused and the reply says so; no effect without advance_frames."
+        "With the call's advance_frames: skip the state check and the auto-resume — the "
+        "call ends paused and the reply says so; no effect without it."
     ),
 }
 
@@ -134,6 +134,14 @@ _REPEAT_SCHEMA: dict[str, Any] = {
     ),
 }
 
+_STEP_ADVANCE_FRAMES_SCHEMA: dict[str, Any] = {
+    **_ADVANCE_FRAMES_SCHEMA,
+    "description": (
+        "Frames to run after this step's taps, before the next one — lets the screen "
+        "catch up mid-sequence; always returns to running so the next step's hold works."
+    ),
+}
+
 _SEQUENCE_STEP_SCHEMA: dict[str, Any] = {
     "type": "object",
     "required": ["buttons"],
@@ -141,6 +149,7 @@ _SEQUENCE_STEP_SCHEMA: dict[str, Any] = {
         "buttons": _BUTTONS_SCHEMA,
         "hold_ms": _HOLD_MS_SCHEMA,
         "repeat": _REPEAT_SCHEMA,
+        "advance_frames": _STEP_ADVANCE_FRAMES_SCHEMA,
     },
     "additionalProperties": False,
 }
@@ -826,12 +835,14 @@ async def _get_frame_response(native: NativeMCPClient, ra: RetroArchClient, size
 
 
 class _SequenceStep(NamedTuple):
-    """One sequence step: its resolved buttons, how often it repeats, and its hold —
-    milliseconds for the wall-clock run, frames for the PRESS run."""
+    """One sequence step: its resolved buttons, how often it repeats, its hold —
+    milliseconds for the wall-clock run, frames for the PRESS run — and its own
+    frame advance (the wall-clock run's steps only)."""
 
     buttons: tuple[str, ...]
     repeat: int
     duration: int
+    advance: int = 0
 
 
 def _sequence_steps(raw_steps: list[Any], duration_key: str, duration_default: int) -> list[_SequenceStep]:
@@ -847,6 +858,7 @@ def _sequence_steps(raw_steps: list[Any], duration_key: str, duration_default: i
                 buttons=tuple(canonical_button_name(name) for name in raw["buttons"]),
                 repeat=int(raw.get("repeat", 1)),
                 duration=int(raw.get(duration_key, duration_default)),
+                advance=int(raw.get("advance_frames", 0)),
             )
         )
     return steps
@@ -1191,6 +1203,8 @@ def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient, nat
                 steps = _sequence_steps(p["steps"], "hold_ms", 100)
                 repeat = int(p.get("repeat", 1))
                 taps = 0
+                step_frames = 0
+                step_failure: str | None = None
                 for _ in range(repeat):
                     for step in steps:
                         for _ in range(step.repeat):
@@ -1198,10 +1212,25 @@ def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient, nat
                             await asyncio.sleep(step.duration / 1000)
                             await pad.release_buttons(list(step.buttons), player)
                             taps += 1
+                        if step.advance:
+                            ran, failure = await native.run_frames(step.advance)
+                            step_frames += ran
+                            # RUN_FRAMES ends paused; the next step's wall-clock
+                            # hold needs the game running again.
+                            if ran:
+                                await ra.pause_toggle()
+                            if failure is not None and step_failure is None:
+                                step_failure = (
+                                    f"step {'+'.join(step.buttons)}: "
+                                    f"{_advance_frames_failed(ran, step.advance, failure)}"
+                                )
                 summary = _sequence_summary(steps, "ms")
-                return await _input_reply(
-                    f"Sequence ×{repeat}: {summary} — {taps} taps (player {player})", p, native, ra
-                )
+                text = f"Sequence ×{repeat}: {summary} — {taps} taps (player {player})"
+                if step_frames:
+                    text += f", advanced {step_frames} frames across steps"
+                if step_failure:
+                    text += f" — {step_failure}"
+                return await _input_reply(text, p, native, ra)
 
             case "retroarch_press_sequence":
                 player = player_index_from(p)

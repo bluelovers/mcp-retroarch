@@ -27,7 +27,7 @@
 
 兩個 `sequence` 共用 `steps` 與 `repeat`：
 
-- `steps`（required）——有序步驟陣列（`minItems: 1`）；每步必填 `buttons`，可帶 `repeat`（逐步重複，預設 1）與各自的長度欄位：`input_sequence` 為 `hold_ms`（預設 100），`press_sequence` 為 `frames`（預設 1）。
+- `steps`（required）——有序步驟陣列（`minItems: 1`）；每步必填 `buttons`，可帶 `repeat`（逐步重複，預設 1）與各自的長度欄位：`input_sequence` 為 `hold_ms`（預設 100），`press_sequence` 為 `frames`（預設 1）。`input_sequence` 每步另可帶 `advance_frames`——該步的 tap 全部結束後各自快進 N 幀再進下一步，快進後回到執行中（步驟層不偵測狀態；`keep_paused` 僅作用於呼叫層的 `advance_frames`）。
 - `repeat`（optional，預設 1）——整段序列的重複次數。所有步驟的按鍵名稱會先一次性解析驗證，任何一步拼錯都在送出任何輸入前失敗。
 
 ## 組合鍵
