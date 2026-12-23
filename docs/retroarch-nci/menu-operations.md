@@ -87,6 +87,16 @@ COUNT 20
 
 非頂層時 `left`／`right` 不切分頁，而是改變選取項的值；要回到分頁層須以 `b` 逐層返回至 `PATH` 消失。
 
+## 導覽與確認 action（select / up / down / left / right / a / type）
+
+枚舉中其餘 action 的語意（依 schema 與 `tests/cache/docs/mcp-server.md`，搭配本文各處實測）：
+
+- `select <index>`：直接將選取移到指定項目，等同連按 `down` 多次；實測以 `select 0` 選取「輸入搜尋名稱...」。
+- `up`／`down`：在作用清單內上下移動選取；Ozone 頂層分頁欄亦以之作分頁選取。
+- `left`／`right`：在清單中改變選取項的值；Ozone 頂層以 `left` 將焦點移到分頁欄、`right` 回到清單，XMB 則於頂層以之作分頁切換（見上節）。`left`、`right`、`a` 三者皆可帶 `index` 直接作用於指定項目（如 `MENU a 3`）。
+- `a`：確認，作用於選取項目（或 `index` 指定者）；實測對「輸入搜尋名稱...」按 `a` 開啟鍵盤（`KEYBOARD 搜尋`）。
+- `type <text>`：回應鍵盤——整行文字一次輸入並確認；提交後鍵盤關閉，再直接呼叫會回 `no keyboard is open`（見「觸發搜尋」一節）。
+
 ## 觸發搜尋
 
 `MENU` 沒有 `search` action（不在 action 枚舉內，見下「未知 action」）。搜尋路徑如下（實測，Ozone）：
