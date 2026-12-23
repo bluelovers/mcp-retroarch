@@ -38,9 +38,9 @@
 #   * No hand-parsed protocol (unlike both UDP clients) — the server's
 #     tools/list is the source of truth for its tool surface and each
 #     tool's typed inputSchema, so this client only bridges transport and
-#     JSON-RPC framing. OPTION and CORE_OPTION are the one exception: as
-#     row-answering tools with typed parameters they get named methods
-#     mirroring the UDP client's, which read structuredContent.rows.
+#     JSON-RPC framing. The option, input and menu families are the one
+#     exception: OPTION, CORE_OPTION, INPUT, PRESS and MENU get named
+#     methods mirroring the UDP client's, which read structuredContent.
 #
 # A stdio transport also exists (launch RetroArch with --mcp-stdio;
 # newline-delimited JSON-RPC on stdin/stdout, no token needed), but those
@@ -53,7 +53,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Literal
 
-from mcp_retroarch.client.retroarch import CoreOption
+from mcp_retroarch.client.retroarch import CoreOption, InputHeld, MenuAction, MenuEntry, MenuView
 from mcp_retroarch.shared.config.settings import (
     DEFAULT_CLIENT_TIMEOUT_SECONDS,
     DEFAULT_NATIVE_MCP_PORT,
@@ -118,6 +118,48 @@ def _core_option_from_row(row: dict[str, Any]) -> CoreOption:
         value=str(row["value"]),
         description=str(row.get("description", "")),
         values=parse_option_values(str(values)) if values else (),
+    )
+
+
+def _input_held_from_rows(rows: list[dict[str, Any]]) -> InputHeld:
+    """The INPUT tool's one row (player, buttons, axes) as the shared InputHeld.
+
+    `buttons` and `axes` arrive as space-separated strings — `none` where
+    nothing is held, the axes as `name=value` tokens — as on the wire.
+    """
+    if not rows:
+        raise ValueError("unexpected INPUT result with no rows")
+    row = rows[0]
+    buttons = str(row.get("buttons", ""))
+    axes = str(row.get("axes", ""))
+    return InputHeld(
+        player=str(row["player"]),
+        buttons=() if buttons == "none" else tuple(buttons.split()),
+        axes=() if axes == "none" else tuple(axes.split()),
+    )
+
+
+def _menu_view_from_content(content: dict[str, Any]) -> MenuView:
+    """The MENU tool's structuredContent as the shared MenuView."""
+    rows = content.get("rows")
+    return MenuView(
+        closed=bool(content.get("closed", False)),
+        title=str(content.get("title", "")),
+        path=content.get("path"),
+        entries=tuple(
+            MenuEntry(
+                index=str(row.get("index", "")),
+                label=str(row.get("label", "")),
+                value=str(row.get("value", "")),
+            )
+            for row in (rows if isinstance(rows, list) else [])
+        ),
+        selected=content.get("selected"),
+        count=content.get("count"),
+        keyboard=content.get("keyboard"),
+        message=content.get("message"),
+        more=bool(content.get("more", False)),
+        next=content.get("next"),
     )
 
 
@@ -224,8 +266,8 @@ class NativeMCPClient:
         RUN_FRAMES, PRESS, RUN_UNTIL, STEPS, WATCH, and others; each tool's
         parameters are named and typed in its inputSchema. The server is the
         source of truth for its own surface, so nothing else is redeclared
-        client-side — OPTION and CORE_OPTION are the named-method exception
-        noted in the header.
+        client-side — the option/input/menu families are the named-method
+        exception noted in the header.
         """
         result = await self._request("tools/list", {})
         if isinstance(result, dict):
@@ -252,10 +294,10 @@ class NativeMCPClient:
             return result
         raise ValueError(f"unexpected tools/call result for {name!r}: {result!r}")
 
-    # ── OPTION / CORE_OPTION ───────────────────────────────────────────────
+    # ── Typed tool methods ─────────────────────────────────────────────────
 
-    async def _option_rows(self, tool: str, arguments: dict[str, Any]) -> list[dict[str, Any]]:
-        """Call an option tool and return its structuredContent rows.
+    async def _tool_content(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Call a tool and return its structuredContent.
 
         Tool-level failures (no such option, no core running) arrive as
         `isError: true` with the server's message in the content — the same
@@ -269,9 +311,16 @@ class NativeMCPClient:
             )
             raise RuntimeError(f"{tool} failed: {message.strip()}")
         structured = result.get("structuredContent")
-        rows = structured.get("rows") if isinstance(structured, dict) else None
+        if not isinstance(structured, dict):
+            raise ValueError(f"unexpected {tool} result without structuredContent: {result!r}")
+        return structured
+
+    async def _tool_rows(self, tool: str, arguments: dict[str, Any]) -> list[dict[str, Any]]:
+        """Call a row-answering tool and return its structuredContent rows."""
+        structured = await self._tool_content(tool, arguments)
+        rows = structured.get("rows")
         if not isinstance(rows, list):
-            raise ValueError(f"unexpected {tool} result without rows: {result!r}")
+            raise ValueError(f"unexpected {tool} result without rows: {structured!r}")
         return rows
 
     async def option_show(self, option: str | None = None) -> dict[str, str]:
@@ -281,7 +330,7 @@ class NativeMCPClient:
         arguments: dict[str, Any] = {"action": "show"}
         if option is not None:
             arguments["option"] = option
-        rows = await self._option_rows("OPTION", arguments)
+        rows = await self._tool_rows("OPTION", arguments)
         return {str(row["option"]): str(row["value"]) for row in rows}
 
     async def option_set(self, option: str, state: Literal["on", "off"] | float) -> str:
@@ -293,7 +342,7 @@ class NativeMCPClient:
             arguments["state"] = state
         else:
             arguments["value"] = state
-        rows = await self._option_rows("OPTION", arguments)
+        rows = await self._tool_rows("OPTION", arguments)
         if not rows or "value" not in rows[0]:
             raise ValueError(f"unexpected OPTION set result: {rows!r}")
         return str(rows[0]["value"])
@@ -305,14 +354,73 @@ class NativeMCPClient:
         arguments: dict[str, Any] = {"action": "show"}
         if key is not None:
             arguments["option"] = key
-        rows = await self._option_rows("CORE_OPTION", arguments)
+        rows = await self._tool_rows("CORE_OPTION", arguments)
         return {option.key: option for option in map(_core_option_from_row, rows)}
 
     async def core_option_set(self, key: str, value: str) -> CoreOption:
         """The `CORE_OPTION` tool's `set` — the option's line after asking for one of
         the values `show` lists for the key.
         """
-        rows = await self._option_rows("CORE_OPTION", {"action": "set", "option": key, "value": value})
+        rows = await self._tool_rows("CORE_OPTION", {"action": "set", "option": key, "value": value})
         if not rows:
             raise ValueError(f"unexpected CORE_OPTION set result: {rows!r}")
         return _core_option_from_row(rows[0])
+
+    # ── INPUT / PRESS / MENU ───────────────────────────────────────────────
+
+    async def input_show(self, player: int | None = None) -> InputHeld:
+        """The `INPUT` tool's `show` — what the player holds now, without changing
+        it; without a player, the first one's.
+        """
+        arguments: dict[str, Any] = {"action": "show"}
+        if player is not None:
+            arguments["player"] = player
+        return _input_held_from_rows(await self._tool_rows("INPUT", arguments))
+
+    async def input_set(self, player: int, control: str, value: int) -> InputHeld:
+        """The `INPUT` tool's `set` — hold a button (1) or an axis (-32768..32767;
+        0 lets go) until released; controls join with `+` (`right+a`). Achievements
+        hardcore mode refuses it.
+        """
+        arguments = {"action": "set", "player": player, "control": control, "value": value}
+        return _input_held_from_rows(await self._tool_rows("INPUT", arguments))
+
+    async def input_release(self, player: int | None = None) -> InputHeld:
+        """The `INPUT` tool's `release` — let go; without a player, everyone's
+        (the answer still describes the first).
+        """
+        arguments: dict[str, Any] = {"action": "release"}
+        if player is not None:
+            arguments["player"] = player
+        return _input_held_from_rows(await self._tool_rows("INPUT", arguments))
+
+    async def press(self, player: int, control: str, frames: int, until: str | None = None) -> dict[str, Any]:
+        """The `PRESS` tool — hold, run the frames, let go; `until` runs on until the
+        condition holds. Returns structuredContent: the frames run, what WATCH
+        watches, and with `until` what it waited on (met/waiting/value).
+        """
+        arguments: dict[str, Any] = {"player": player, "control": control, "frames": frames}
+        if until is not None:
+            arguments["until"] = until
+        return await self._tool_content("PRESS", arguments)
+
+    async def menu(
+        self,
+        action: MenuAction,
+        *,
+        text: str | None = None,
+        index: int | None = None,
+        from_: int | None = None,
+    ) -> MenuView:
+        """The `MENU` tool — RetroArch's own menu, not a game's, answering as the
+        UDP client's `menu()`; `from_` is the tool's `from` (`from` is a keyword
+        here too).
+        """
+        arguments: dict[str, Any] = {"action": action}
+        if text is not None:
+            arguments["text"] = text
+        elif index is not None:
+            arguments["index"] = index
+        elif from_ is not None:
+            arguments["from"] = from_
+        return _menu_view_from_content(await self._tool_content("MENU", arguments))

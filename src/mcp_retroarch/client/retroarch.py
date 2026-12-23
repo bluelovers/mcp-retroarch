@@ -71,6 +71,55 @@ class CoreOption:
         )
 
 
+# The MENU action set — shared with the built-in MCP client's `menu()`.
+MenuAction = Literal["show", "open", "close", "select", "up", "down", "left", "right", "a", "b", "type"]
+
+
+@dataclass
+class InputHeld:
+    """One `INPUT` row: what a player's controller holds right now.
+
+    `buttons` are the controls held; `axes` keep the wire's `name=value`
+    tokens. Both fields read `none` on the wire and arrive empty here.
+    """
+
+    player: str
+    buttons: tuple[str, ...]
+    axes: tuple[str, ...]
+
+
+@dataclass
+class MenuEntry:
+    """One `MENU` row: an entry's index, label and value — `...` opens a list,
+    `checked` is the current choice, empty when the entry is a plain action."""
+
+    index: str
+    label: str
+    value: str = ""
+
+
+@dataclass
+class MenuView:
+    """What `MENU` answers after an action: where the menu stands and what it shows.
+
+    A closed menu is `closed` with nothing else set; a menu waiting on text
+    carries `keyboard`, one waiting on a confirmation carries `message`.
+    `more`/`next` page a cut-short list — they come from the MCP tool's
+    structuredContent; the line reply just stops at its last entry.
+    """
+
+    closed: bool = False
+    title: str = ""
+    path: str | None = None
+    entries: tuple[MenuEntry, ...] = ()
+    selected: int | None = None
+    count: int | None = None
+    keyboard: str | None = None
+    message: str | None = None
+    more: bool = False
+    next: int | None = None
+
+
 class _RetroArchProtocol(asyncio.DatagramProtocol):
     """asyncio DatagramProtocol that forwards each received datagram to a Future."""
 
@@ -328,6 +377,84 @@ class RetroArchClient:
             raise ValueError(f"unexpected CORE_OPTION set reply: {reply.strip()}")
         return option
 
+    # ── INPUT / PRESS / MENU ───────────────────────────────────────────────
+
+    async def input_show(self, player: int | None = None) -> InputHeld:
+        """`INPUT show [player]` — what the player's controller holds now, without
+        changing anything; without a player, the first one's.
+        """
+        command = "INPUT show" if player is None else f"INPUT show {player}"
+        return _parse_input_row((await self.query(command)).decode(), "INPUT")
+
+    async def input_set(self, player: int, control: str, value: int) -> InputHeld:
+        """`INPUT set <player> <control> <value>` — hold a button (1) or an axis
+        (-32768..32767; 0 lets go) until it is set again or released; controls join
+        with `+` (`right+a`). Answers with what the player holds afterwards.
+        Achievements hardcore mode refuses it.
+        """
+        reply = (await self.query(f"INPUT set {player} {control} {value}")).decode()
+        return _parse_input_row(reply, "INPUT")
+
+    async def input_release(self, player: int | None = None) -> InputHeld:
+        """`INPUT release [player]` — let go of what was held; without a player, every
+        player's (the answer still describes the first).
+        """
+        command = "INPUT release" if player is None else f"INPUT release {player}"
+        return _parse_input_row((await self.query(command)).decode(), "INPUT")
+
+    async def press(self, player: int, control: str, frames: int, until: str | None = None) -> str:
+        """`PRESS <player> <control> <frames> [until <condition>]` — hold the controls,
+        run the frames, let go; `until` runs on until the condition holds (as
+        RUN_UNTIL's, e.g. `1d == 0`), and what WATCH watches comes back as extra
+        lines. Returns that raw reply: the command echoed, plus any watch lines.
+        The frames run even when this query times out — a press longer than ~300
+        frames outlasts the default 5s client timeout; build the client with a
+        larger `timeout` for those.
+        """
+        command = f"PRESS {player} {control} {frames}"
+        if until is not None:
+            command += f" until {until}"
+        reply = (await self.query(command)).decode()
+        _raise_command_error(reply, "PRESS")
+        return reply
+
+    async def menu(
+        self,
+        action: MenuAction,
+        *,
+        text: str | None = None,
+        index: int | None = None,
+        from_: int | None = None,
+    ) -> MenuView:
+        """`MENU <action>` — RetroArch's own menu, not a game's: `open`/`close`,
+        `show` (pages from `from_` — the MCP tool names it `from`, a keyword here),
+        the cursor moves (`select`, `up`, `down`, `left`, `right`, `a`, `b`; `index`
+        is taken by select/left/right/a), and `type` enters `text` whole into a
+        keyboard prompt — the answer's `keyboard` says one is waiting. `MENU` is
+        marked destructive: its entries include Quit, Close Content and Delete.
+        """
+        command = f"MENU {action}"
+        if text is not None:
+            command += f" {text}"
+        elif index is not None:
+            command += f" {index}"
+        elif from_ is not None:
+            command += f" from {from_}"
+        return _parse_menu_reply((await self.query(command)).decode())
+
+
+def _raise_command_error(reply: str, command: str) -> None:
+    """Surface the line interface's `<command> ERROR <reason>` as an exception.
+
+    Only a reply that is exactly that one line counts: a menu's success answer
+    spans several lines, so a title that itself reads "ERROR ..." — a game
+    named so — is not mistaken for a failure.
+    """
+    lines = reply.strip().splitlines()
+    prefix = f"{command} ERROR "
+    if len(lines) == 1 and lines[0].startswith(prefix):
+        raise RuntimeError(f"{command} failed: {lines[0][len(prefix):].strip()}")
+
 
 def _parse_option_rows(reply: str, command: str) -> list[list[str]]:
     """Split an `OPTION`/`CORE_OPTION` reply into its tab-separated rows.
@@ -335,17 +462,59 @@ def _parse_option_rows(reply: str, command: str) -> list[list[str]]:
     `<command> ERROR <reason>` is a failure the caller should surface as-is; lines
     without a tab (a bare "none" answer, the command's own echo) carry no row.
     """
-    error_prefix = f"{command} ERROR"
+    _raise_command_error(reply, command)
     rows: list[list[str]] = []
     for line in reply.splitlines():
         line = line.rstrip("\r")
-        if not line.strip():
-            continue
-        if line.startswith(error_prefix):
-            raise RuntimeError(f"{command} failed: {line[len(error_prefix):].strip()}")
         if "\t" in line:
             rows.append(line.split("\t"))
     return rows
+
+
+def _parse_input_row(reply: str, command: str) -> InputHeld:
+    """One `INPUT` reply: `<player>\\t<buttons>\\t<axes>`, with `none` standing for
+    an empty field — buttons space separated, axes as `name=value` tokens.
+    """
+    _raise_command_error(reply, command)
+    row = reply.strip().split("\t")
+    if len(row) < 3:
+        raise ValueError(f"unexpected {command} reply: {reply.strip()}")
+    buttons = () if row[1] == "none" else tuple(row[1].split())
+    axes = () if row[2] == "none" else tuple(row[2].split())
+    return InputHeld(player=row[0], buttons=buttons, axes=axes)
+
+
+def _parse_menu_reply(reply: str) -> MenuView:
+    """Parse a `MENU` answer: `CLOSED` alone when the menu is shut, otherwise the
+    title line, `PATH`, the `index\\tlabel\\tvalue` entry rows and `SELECTED` /
+    `COUNT` — with `MESSAGE` or `KEYBOARD` lines where one waits on the user.
+    """
+    _raise_command_error(reply, "MENU")
+    lines = [line.rstrip("\r") for line in reply.splitlines() if line.strip()]
+    if not lines:
+        raise ValueError("unexpected MENU reply: empty")
+    if lines[0] == "CLOSED":
+        return MenuView(closed=True)
+    if not lines[0].startswith("MENU "):
+        raise ValueError(f"unexpected MENU reply: {lines[0]}")
+    view = MenuView(title=lines[0][len("MENU "):])
+    entries: list[MenuEntry] = []
+    for line in lines[1:]:
+        if line.startswith("PATH "):
+            view.path = line[len("PATH "):]
+        elif line.startswith("SELECTED "):
+            view.selected = int(line[len("SELECTED "):])
+        elif line.startswith("COUNT "):
+            view.count = int(line[len("COUNT "):])
+        elif line.startswith("MESSAGE "):
+            view.message = line[len("MESSAGE "):]
+        elif line.startswith("KEYBOARD "):
+            view.keyboard = line[len("KEYBOARD "):]
+        elif "\t" in line:
+            parts = line.split("\t", 2)
+            entries.append(MenuEntry(index=parts[0], label=parts[1], value=parts[2] if len(parts) > 2 else ""))
+    view.entries = tuple(entries)
+    return view
 
 
 def _parse_memory_reply(reply: str, expected_cmd: str, expected_len: int) -> bytes:
