@@ -98,6 +98,26 @@ _FRAME_SIZE_SCHEMA: dict[str, Any] = {
     ),
 }
 
+_ADVANCE_FRAMES_SCHEMA: dict[str, Any] = {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 540,
+    "description": (
+        "Frames to run after the input, before any capture — lets the screen catch up "
+        "(a move finishes) instead of capturing mid-action; a running game resumes "
+        "afterwards, a paused one stays paused (keep_paused opts out)."
+    ),
+}
+
+_KEEP_PAUSED_SCHEMA: dict[str, Any] = {
+    "type": "boolean",
+    "default": False,
+    "description": (
+        "With advance_frames: skip the state check and the auto-resume — the call ends "
+        "paused and the reply says so; no effect without advance_frames."
+    ),
+}
+
 _HOLD_MS_SCHEMA: dict[str, Any] = {
     "type": "integer",
     "minimum": 16,
@@ -159,6 +179,8 @@ def _sequence_input_schema(step_schema: dict[str, Any]) -> dict[str, Any]:
             "player": _PLAYER_SCHEMA,
             "capture_frame": _CAPTURE_FRAME_SCHEMA,
             "frame_size": _FRAME_SIZE_SCHEMA,
+            "advance_frames": _ADVANCE_FRAMES_SCHEMA,
+            "keep_paused": _KEEP_PAUSED_SCHEMA,
         },
         "additionalProperties": False,
     }
@@ -440,6 +462,8 @@ TOOLS: list[types.Tool] = [
                 "player": _PLAYER_SCHEMA,
                 "capture_frame": _CAPTURE_FRAME_SCHEMA,
                 "frame_size": _FRAME_SIZE_SCHEMA,
+                "advance_frames": _ADVANCE_FRAMES_SCHEMA,
+                "keep_paused": _KEEP_PAUSED_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -455,6 +479,8 @@ TOOLS: list[types.Tool] = [
                 "player": _PLAYER_SCHEMA,
                 "capture_frame": _CAPTURE_FRAME_SCHEMA,
                 "frame_size": _FRAME_SIZE_SCHEMA,
+                "advance_frames": _ADVANCE_FRAMES_SCHEMA,
+                "keep_paused": _KEEP_PAUSED_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -468,6 +494,8 @@ TOOLS: list[types.Tool] = [
                 "player": _PLAYER_SCHEMA,
                 "capture_frame": _CAPTURE_FRAME_SCHEMA,
                 "frame_size": _FRAME_SIZE_SCHEMA,
+                "advance_frames": _ADVANCE_FRAMES_SCHEMA,
+                "keep_paused": _KEEP_PAUSED_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -498,6 +526,8 @@ TOOLS: list[types.Tool] = [
                 "player": _PLAYER_SCHEMA,
                 "capture_frame": _CAPTURE_FRAME_SCHEMA,
                 "frame_size": _FRAME_SIZE_SCHEMA,
+                "advance_frames": _ADVANCE_FRAMES_SCHEMA,
+                "keep_paused": _KEEP_PAUSED_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -519,6 +549,8 @@ TOOLS: list[types.Tool] = [
                 "player": _PLAYER_SCHEMA,
                 "capture_frame": _CAPTURE_FRAME_SCHEMA,
                 "frame_size": _FRAME_SIZE_SCHEMA,
+                "advance_frames": _ADVANCE_FRAMES_SCHEMA,
+                "keep_paused": _KEEP_PAUSED_SCHEMA,
             },
             "additionalProperties": False,
         },
@@ -853,17 +885,71 @@ def _input_capture_frame_requested(arguments: dict[str, Any]) -> bool:
     return env_flag(_INPUT_CAPTURE_FRAME_ENV)
 
 
+async def _input_advance_frames(
+    native: NativeMCPClient,
+    ra: RetroArchClient,
+    frames: int,
+    keep_paused: bool,
+) -> str:
+    """Run `frames` frames through the built-in server's RUN_FRAMES after the input.
+
+    RUN_FRAMES finishes paused, so the pre-run state is read first and a run that
+    started playing is resumed afterwards; `keep_paused` skips both the check and
+    the restore. Answers the reply's trailing note: the frames run and the state
+    found, or the failure.
+    """
+    pre_state: str | None = None
+    detect_failure: str | None = None
+    if not keep_paused:
+        try:
+            pre_state = (await ra.get_status()).state
+        except (OSError, TimeoutError, RuntimeError, ValueError) as err:
+            detect_failure = str(err)
+    try:
+        result = await native.call_tool("RUN_FRAMES", {"count": frames})
+    except (OSError, TimeoutError, RuntimeError, ValueError) as err:
+        return f"advance_frames failed: {err}"
+    if result.get("isError"):
+        message = "".join(
+            block.get("text", "") for block in result.get("content", []) if isinstance(block, dict)
+        )
+        return f"advance_frames failed: {message.strip() or 'RUN_FRAMES reported an error'}"
+    advanced = f"advanced {frames} frames"
+    if keep_paused:
+        return f"{advanced}; paused — resume with retroarch_pause_toggle"
+    if detect_failure:
+        return (
+            f"{advanced}; state check failed ({detect_failure}) — may now be paused; "
+            "resume with retroarch_pause_toggle"
+        )
+    summary = f"{advanced} (was: {pre_state})"
+    if pre_state == "playing":
+        await ra.pause_toggle()
+    return summary
+
+
 async def _input_reply(
     text: str,
     arguments: dict[str, Any],
     native: NativeMCPClient,
     ra: RetroArchClient,
 ) -> list[types.ContentBlock]:
-    """An input tool's reply: the action's text, plus the current frame when
-    requested. A GET_FRAME miss degrades to the text alone — the input packet
-    already went out, so a frame failure must not turn a landed action into
-    an error."""
-    blocks = _ok(text)
+    """An input tool's reply: the action's text, the optional frame advance, plus
+    the current frame when requested. A failure after the input went out degrades
+    to text — a landed action must not turn into an error."""
+    reply_text = text
+    advance = int(arguments.get("advance_frames", 0))
+    if advance:
+        # The input already went out: the note carries the frames run and the state
+        # found (or the failure) instead of raising.
+        note = await _input_advance_frames(
+            native,
+            ra,
+            advance,
+            keep_paused=bool(arguments.get("keep_paused", False)),
+        )
+        reply_text = f"{text} — {note}"
+    blocks = _ok(reply_text)
     if not _input_capture_frame_requested(arguments):
         return blocks
     try:
