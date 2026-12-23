@@ -58,7 +58,10 @@ _BUTTONS_SCHEMA: dict[str, Any] = {
     "type": "array",
     "items": {"type": "string"},
     "minItems": 1,
-    "description": f"RetroPad button names (case-insensitive): {BUTTON_NAME_LIST}.",
+    "description": (
+        f"RetroPad button names (case-insensitive): {BUTTON_NAME_LIST}. "
+        "On PlayStation cores: b=Cross, a=Circle, y=Square, x=Triangle."
+    ),
 }
 
 _PLAYER_SCHEMA: dict[str, Any] = {
@@ -89,9 +92,9 @@ _FRAME_SIZE_SCHEMA: dict[str, Any] = {
     "maximum": 640,
     "description": (
         "The longest side of the captured frame screenshot in pixels; "
-        f"(default: {_INPUT_FRAME_SIZE_ENV} or 320)"
-        "Set 640 when the on-screen text has to be read — any smaller and the characters "
-        "come out too small to recognize, so the reading goes wrong."
+        f"(default: {_INPUT_FRAME_SIZE_ENV} or 320). "
+        "Set 640 when on-screen text must be read — smaller sizes leave the characters "
+        "unrecognizable, so the reading comes out wrong."
     ),
 }
 
@@ -108,8 +111,7 @@ _REPEAT_SCHEMA: dict[str, Any] = {
     "minimum": 1,
     "default": 1,
     "description": (
-        "Run back to back this many times, no extra gap between runs; "
-        "with capture_frame one frame comes back, taken after the last run."
+        "Run back to back this many times; no extra gap between runs."
     ),
 }
 
@@ -133,7 +135,7 @@ _PRESS_STEP_SCHEMA: dict[str, Any] = {
             "type": "integer",
             "minimum": 1,
             "default": 1,
-            "description": "Frames PRESS holds this step's buttons.",
+            "description": "Frames this step's buttons are held.",
         },
         "repeat": _REPEAT_SCHEMA,
     },
@@ -428,8 +430,7 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_input_press",
         description=(
-            "Latch RetroPad button(s) down until released. Use retroarch_input_tap for simple presses. "
-            "PlayStation mapping: b=Cross, a=Circle, y=Square, x=Triangle."
+            "Latch RetroPad button(s) down until released. Use retroarch_input_tap for simple presses."
         ),
         inputSchema={
             "type": "object",
@@ -525,10 +526,10 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_input_sequence",
         description=(
-            "Run an ordered sequence of taps on the Network Gamepad: each step presses its buttons for hold_ms, "
-            "then releases; a step repeats on its own and the whole sequence repeats via repeat. "
-            "Wall-clock like retroarch_input_tap — running only, and one datagram per frame means a step's "
-            "buttons land on consecutive frames, not one. "
+            "Run an ordered sequence of taps: each step presses its buttons for hold_ms, then releases; "
+            "a step repeats on its own and the whole sequence repeats via repeat. "
+            "Wall-clock (running only), like retroarch_input_tap; a step's buttons land on consecutive "
+            "frames rather than one frame. "
             'Example — (up×2, left×2)×2: {"steps": [{"buttons": ["up"], "repeat": 2}, '
             '{"buttons": ["left"], "repeat": 2}], "repeat": 2}.'
         ),
@@ -537,9 +538,9 @@ TOOLS: list[types.Tool] = [
     types.Tool(
         name="retroarch_press_sequence",
         description=(
-            "Run an ordered sequence of frame-exact holds through PRESS (NCI / built-in channel, not the Network "
-            "Gamepad): each step holds its buttons together for its frames, then lets go, and the run works while "
-            "paused. Keep the total frames under the client timeout (default 5s ≈ 300 frames at 60 fps). "
+            "Run an ordered sequence of frame-exact holds: each step holds its buttons together for its "
+            "frames, then lets go; the run works while paused. Long runs time out — keep the total near "
+            "300 frames (5s at 60 fps). "
             'Example — (up+right)×2, 8 frames each: '
             '{"steps": [{"buttons": ["up", "right"], "repeat": 2, "frames": 8}]}.'
         ),
