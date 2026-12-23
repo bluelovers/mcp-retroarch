@@ -449,6 +449,15 @@ TOOLS: list[types.Tool] = [
                     "default": 100,
                     "description": "Wall-clock ms (~6 frames at 60 fps; <50 ms risks missed polls).",
                 },
+                "repeat": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 1,
+                    "description": (
+                        "Run the tap back to back this many times, no extra gap between taps; "
+                        "with capture_frame a single frame comes back, taken after the last tap."
+                    ),
+                },
                 "player": _PLAYER_SCHEMA,
                 "capture_frame": _CAPTURE_FRAME_SCHEMA,
                 "frame_size": _FRAME_SIZE_SCHEMA,
@@ -962,12 +971,15 @@ def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient, nat
             case "retroarch_input_tap":
                 player = player_index_from(p)
                 hold_ms = int(p.get("hold_ms", 100))
+                repeat = int(p.get("repeat", 1))
                 buttons = p["buttons"]
-                await pad.press_buttons(buttons, player)
-                await asyncio.sleep(hold_ms / 1000)
-                await pad.release_buttons(buttons, player)
+                # Back to back: each tap's own hold is the only pause between taps.
+                for _ in range(repeat):
+                    await pad.press_buttons(buttons, player)
+                    await asyncio.sleep(hold_ms / 1000)
+                    await pad.release_buttons(buttons, player)
                 return await _input_reply(
-                    f"Tapped {'+'.join(buttons)} for {hold_ms}ms (player {player})", p, native, ra
+                    f"Tapped {'+'.join(buttons)} for {hold_ms}ms × {repeat} (player {player})", p, native, ra
                 )
 
             case "retroarch_native_list_tools":

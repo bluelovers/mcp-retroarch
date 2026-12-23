@@ -8,7 +8,7 @@
 - **`retroarch_input_release(buttons, player)`**——釋放指定的按鍵。
 - **`retroarch_input_release_all(player)`**——以單一封包歸零該玩家的**全部**輸入（所有按鍵＋兩支類比摇桿）。實作方式為刻意送出尺寸不符的 datagram：接收端讀到尺寸非恰好 `sizeof(struct remote_message)` 的封包時，會清除該玩家的全部狀態。
 - **`retroarch_input_set_analog(stick, x, y, player)`**——設定單支類比摇桿的位置；以兩個 datagram 送出（先 X 後 Y），落在連續幀。
-- **`retroarch_input_tap(buttons, hold_ms, player)`**——壓下→維持 `hold_ms` 的 wall-clock 時間→釋放。僅 RUNNING 可用：暫停時幀不會自動流動，因此幀級準確的替代方案是自行組合 press／frame_advance／release。
+- **`retroarch_input_tap(buttons, hold_ms, repeat, player)`**——壓下→維持 `hold_ms` 的 wall-clock 時間→釋放。僅 RUNNING 可用：暫停時幀不會自動流動，因此幀級準確的替代方案是自行組合 press／frame_advance／release。
 
 ## 能接受的參數
 
@@ -17,6 +17,7 @@
 - `buttons`（required）——字串陣列（`minItems: 1`），RetroPad 名稱大小寫不拘：`b, y, select, start, up, down, left, right, a, x, l, r, l2, r2, l3, r3`（PlayStation 映射：b=Cross、a=Circle、y=Square、x=Triangle）。
 - `player`（optional）——0 起始索引，0–20，預設 0。
 - `hold_ms`（僅 `tap`，optional）——16–5000，預設 100；wall-clock 毫秒（60fps 下約 6 幀）。低於 50ms 有漏偵測風險。
+- `repeat`（僅 `tap`，optional）——最小 1，預設 1；連續執行壓放的次數，次與次之間不另加延遲；搭配 `capture_frame` 時只回傳最後一次後的一個畫面。
 
 `release_all` 僅接受 `player`。`set_analog` 接受 `stick`（enum `left`／`right`）、`x` 與 `y`（各 -32768..32767：-32768=左/上、0=置中、32767=右/下），以及 `player`。
 
