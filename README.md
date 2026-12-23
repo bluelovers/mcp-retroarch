@@ -162,6 +162,7 @@ Add `"--no-sync"` after `"run"` to skip dependency sync checks on startup. On Wi
 |---|---|
 | `retroarch_pause_toggle` | Toggle pause/unpause |
 | `retroarch_frame_advance` | Step one frame (paused only) |
+| `retroarch_press_sequence` | Run an ordered sequence of frame-exact button holds via PRESS (works paused) |
 | `retroarch_get_frame` | Return the current frame as one inline PNG (built-in GET_FRAME, NCI fallback) |
 | `retroarch_reset` | Soft-reset the loaded game |
 | `retroarch_screenshot` | Save a screenshot to RetroArch's screenshot directory |
@@ -186,6 +187,7 @@ Add `"--no-sync"` after `"run"` to skip dependency sync checks on startup. On Wi
 | `retroarch_input_release_all` | Zero all buttons and analog sticks in one packet |
 | `retroarch_input_set_analog` | Set an analog stick's X/Y position |
 | `retroarch_input_tap` | Press, hold for a duration, then release (everyday input) |
+| `retroarch_input_sequence` | Run an ordered sequence of timed taps; per-step and whole-sequence repeat |
 
 Valid RetroPad button names: `b`, `y`, `select`, `start`, `up`, `down`, `left`, `right`, `a`, `x`, `l`, `r`, `l2`, `r2`, `l3`, `r3`.
 

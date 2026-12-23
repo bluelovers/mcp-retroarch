@@ -27,9 +27,10 @@ from mcp_retroarch.shared.protocol.retropad import (
     BUTTON_IDS,
     PLAYER_INDEX_MAX,
     PLAYER_INDEX_MIN,
+    canonical_button_name,
     player_index_from,
 )
-from typing import Any
+from typing import Any, NamedTuple
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Cross-cutting transport and protocol rules live in SERVER_INSTRUCTIONS (sent
@@ -91,6 +92,73 @@ _FRAME_SIZE_SCHEMA: dict[str, Any] = {
         f"default: {_INPUT_FRAME_SIZE_ENV} or 320)"
     ),
 }
+
+_HOLD_MS_SCHEMA: dict[str, Any] = {
+    "type": "integer",
+    "minimum": 16,
+    "maximum": 5000,
+    "default": 100,
+    "description": "Wall-clock ms (~6 frames at 60 fps; <50 ms risks missed polls).",
+}
+
+_REPEAT_SCHEMA: dict[str, Any] = {
+    "type": "integer",
+    "minimum": 1,
+    "default": 1,
+    "description": (
+        "Run back to back this many times, no extra gap between runs; "
+        "with capture_frame one frame comes back, taken after the last run."
+    ),
+}
+
+_SEQUENCE_STEP_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["buttons"],
+    "properties": {
+        "buttons": _BUTTONS_SCHEMA,
+        "hold_ms": _HOLD_MS_SCHEMA,
+        "repeat": _REPEAT_SCHEMA,
+    },
+    "additionalProperties": False,
+}
+
+_PRESS_STEP_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["buttons"],
+    "properties": {
+        "buttons": _BUTTONS_SCHEMA,
+        "frames": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Frames PRESS holds this step's buttons.",
+        },
+        "repeat": _REPEAT_SCHEMA,
+    },
+    "additionalProperties": False,
+}
+
+
+def _sequence_input_schema(step_schema: dict[str, Any]) -> dict[str, Any]:
+    """Both sequence tools' input: their step shape plus the run's repeat, player and frame capture."""
+    return {
+        "type": "object",
+        "required": ["steps"],
+        "properties": {
+            "steps": {
+                "type": "array",
+                "minItems": 1,
+                "items": step_schema,
+                "description": "The steps to run, in order.",
+            },
+            "repeat": _REPEAT_SCHEMA,
+            "player": _PLAYER_SCHEMA,
+            "capture_frame": _CAPTURE_FRAME_SCHEMA,
+            "frame_size": _FRAME_SIZE_SCHEMA,
+        },
+        "additionalProperties": False,
+    }
+
 
 TOOLS: list[types.Tool] = [
     # ── Connectivity & introspection ────────────────────────────────────────
@@ -435,35 +503,45 @@ TOOLS: list[types.Tool] = [
         name="retroarch_input_tap",
         description=(
             "Press, hold for hold_ms, then release; running only—do not use while paused "
-            "(compose retroarch_input_press / retroarch_frame_advance / retroarch_input_release instead)."
+            "(compose retroarch_input_press / retroarch_frame_advance / retroarch_input_release instead). "
+            'Example — press a twice: {"buttons": ["a"], "repeat": 2}.'
         ),
         inputSchema={
             "type": "object",
             "required": ["buttons"],
             "properties": {
                 "buttons": _BUTTONS_SCHEMA,
-                "hold_ms": {
-                    "type": "integer",
-                    "minimum": 16,
-                    "maximum": 5000,
-                    "default": 100,
-                    "description": "Wall-clock ms (~6 frames at 60 fps; <50 ms risks missed polls).",
-                },
-                "repeat": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "default": 1,
-                    "description": (
-                        "Run the tap back to back this many times, no extra gap between taps; "
-                        "with capture_frame a single frame comes back, taken after the last tap."
-                    ),
-                },
+                "hold_ms": _HOLD_MS_SCHEMA,
+                "repeat": _REPEAT_SCHEMA,
                 "player": _PLAYER_SCHEMA,
                 "capture_frame": _CAPTURE_FRAME_SCHEMA,
                 "frame_size": _FRAME_SIZE_SCHEMA,
             },
             "additionalProperties": False,
         },
+    ),
+    types.Tool(
+        name="retroarch_input_sequence",
+        description=(
+            "Run an ordered sequence of taps on the Network Gamepad: each step presses its buttons for hold_ms, "
+            "then releases; a step repeats on its own and the whole sequence repeats via repeat. "
+            "Wall-clock like retroarch_input_tap — running only, and one datagram per frame means a step's "
+            "buttons land on consecutive frames, not one. "
+            'Example — (up×2, left×2)×2: {"steps": [{"buttons": ["up"], "repeat": 2}, '
+            '{"buttons": ["left"], "repeat": 2}], "repeat": 2}.'
+        ),
+        inputSchema=_sequence_input_schema(_SEQUENCE_STEP_SCHEMA),
+    ),
+    types.Tool(
+        name="retroarch_press_sequence",
+        description=(
+            "Run an ordered sequence of frame-exact holds through PRESS (NCI / built-in channel, not the Network "
+            "Gamepad): each step holds its buttons together for its frames, then lets go, and the run works while "
+            "paused. Keep the total frames under the client timeout (default 5s ≈ 300 frames at 60 fps). "
+            'Example — (up+right)×2, 8 frames each: '
+            '{"steps": [{"buttons": ["up", "right"], "repeat": 2, "frames": 8}]}.'
+        ),
+        inputSchema=_sequence_input_schema(_PRESS_STEP_SCHEMA),
     ),
 
     # ── Built-in MCP server bridge (native HTTP channel) ──────────────────
@@ -711,6 +789,44 @@ async def _get_frame_response(native: NativeMCPClient, ra: RetroArchClient, size
     _, path = matches[0]
     with open(path, "rb") as fh:
         return _get_frame_blocks(fh.read(), path)
+
+
+class _SequenceStep(NamedTuple):
+    """One sequence step: its resolved buttons, how often it repeats, and its hold —
+    milliseconds for the wall-clock run, frames for the PRESS run."""
+
+    buttons: tuple[str, ...]
+    repeat: int
+    duration: int
+
+
+def _sequence_steps(raw_steps: list[Any], duration_key: str, duration_default: int) -> list[_SequenceStep]:
+    """The run's steps with every button name resolved to its RetroPad name up front.
+
+    A mistyped name in a late step must fail before any input is sent, not
+    partway through the sequence.
+    """
+    steps: list[_SequenceStep] = []
+    for raw in raw_steps:
+        steps.append(
+            _SequenceStep(
+                buttons=tuple(canonical_button_name(name) for name in raw["buttons"]),
+                repeat=int(raw.get("repeat", 1)),
+                duration=int(raw.get(duration_key, duration_default)),
+            )
+        )
+    return steps
+
+
+def _sequence_summary(steps: list[_SequenceStep], unit: str) -> str:
+    """The run as one line: each step's buttons, its repeat above one, and its hold."""
+    parts: list[str] = []
+    for step in steps:
+        label = "+".join(step.buttons)
+        if step.repeat > 1:
+            label = f"{label}×{step.repeat}"
+        parts.append(f"{label}({step.duration}{unit})")
+    return " → ".join(parts)
 
 
 def _input_frame_size_request(arguments: dict[str, Any]) -> int | None:
@@ -980,6 +1096,38 @@ def register_tools(server: Server, ra: RetroArchClient, pad: RetropadClient, nat
                     await pad.release_buttons(buttons, player)
                 return await _input_reply(
                     f"Tapped {'+'.join(buttons)} for {hold_ms}ms × {repeat} (player {player})", p, native, ra
+                )
+
+            case "retroarch_input_sequence":
+                player = player_index_from(p)
+                steps = _sequence_steps(p["steps"], "hold_ms", 100)
+                repeat = int(p.get("repeat", 1))
+                taps = 0
+                for _ in range(repeat):
+                    for step in steps:
+                        for _ in range(step.repeat):
+                            await pad.press_buttons(list(step.buttons), player)
+                            await asyncio.sleep(step.duration / 1000)
+                            await pad.release_buttons(list(step.buttons), player)
+                            taps += 1
+                summary = _sequence_summary(steps, "ms")
+                return await _input_reply(
+                    f"Sequence ×{repeat}: {summary} — {taps} taps (player {player})", p, native, ra
+                )
+
+            case "retroarch_press_sequence":
+                player = player_index_from(p)
+                steps = _sequence_steps(p["steps"], "frames", 1)
+                repeat = int(p.get("repeat", 1))
+                frames = 0
+                for _ in range(repeat):
+                    for step in steps:
+                        for _ in range(step.repeat):
+                            await ra.press(player, "+".join(step.buttons), step.duration)
+                            frames += step.duration
+                summary = _sequence_summary(steps, " frames")
+                return await _input_reply(
+                    f"Press sequence ×{repeat}: {summary} — {frames} frames (player {player})", p, native, ra
                 )
 
             case "retroarch_native_list_tools":

@@ -21,7 +21,7 @@
 | `SHOW_MSG` | `retroarch_show_message` | 語意相同（OSD 單行訊息）。 |
 | `RESET` | `retroarch_reset` | 語意相同（軟重設）。 |
 | `STATE` | `retroarch_save_state_current`、`retroarch_load_state_current`、`retroarch_load_state_slot`、`retroarch_state_slot_plus`、`retroarch_state_slot_minus` | 原生為單一工具，以 `action` 分支（save/load/checkpoint/rollback/rewind）；專案拆為五個 NCI 工具，僅涵蓋存檔格存取——`checkpoint` / `rollback` / `rewind` 分支無專案對應。 |
-| `INPUT`、`PRESS` | `retroarch_input_press`、`retroarch_input_release`、`retroarch_input_release_all`、`retroarch_input_set_analog`、`retroarch_input_tap` | 原生為幀精確（`PRESS` 以幀數計）；專案走 Network Gamepad UDP 即時閂鎖（latching），`input_tap` 以真實時間（毫秒）計，非幀數。 |
+| `INPUT`、`PRESS` | `retroarch_input_press`、`retroarch_input_release`、`retroarch_input_release_all`、`retroarch_input_set_analog`、`retroarch_input_tap`、`retroarch_input_sequence`、`retroarch_press_sequence` | 原生為幀精確（`PRESS` 以幀數計）；專案走 Network Gamepad UDP 即時閂鎖（latching），`input_tap` 與 `input_sequence` 以真實時間（毫秒）計，非幀數。例外是 `press_sequence`——以幀數走 `PRESS` 通道。 |
 | `RUN_FRAMES`（弱） | `retroarch_frame_advance` | 原生單次可前進 N 幀（上限 540 幀／9 秒）；專案僅單步一幀。 |
 | `GET_FRAME` | `retroarch_get_frame` | 兩者皆回傳目前畫面的內嵌 PNG；封裝版先走內建 GET_FRAME，失敗回落 NCI 截圖（3 秒視窗），兩者皆無時拋錯。 |
 | （無專用工具） | `retroarch_pause_toggle`（弱） | 原生無專用暫停工具；最接近者為 `OPTION`（`action=set`、`option=pause`、`state=on/off`），走一般選項介面。 |

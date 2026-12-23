@@ -1,14 +1,16 @@
 # mcp-retroarch — 手把輸入工具
 
-五支 `retroarch_input_*` 工具橋接到 RetroArch 的 Network Gamepad 接收端（UDP :55400 + player）。該通道為 fire-and-forget，其語意由兩條規則塑造：**Latching**——按鍵與類比狀態持續到明確改變為止；**One Datagram Per Frame**——接收端每個模擬幀、每個玩家最多處理一個佇列中的 datagram。wire format 的 20 字節 datagram 僅承載一個按鍵或一個類比摇桿軸（`struct remote_message`：4 個 int32 加一個 16 位元 state），這就是多按鍵輸入成為事件序列、而非單次同時按壓的原因。完整工具清單見頂層 `README.md`；本文件僅涵蓋這五支輸入工具。
+六支 `retroarch_input_*` 工具橋接到 RetroArch 的 Network Gamepad 接收端（UDP :55400 + player）。該通道為 fire-and-forget，其語意由兩條規則塑造：**Latching**——按鍵與類比狀態持續到明確改變為止；**One Datagram Per Frame**——接收端每個模擬幀、每個玩家最多處理一個佇列中的 datagram。wire format 的 20 字節 datagram 僅承載一個按鍵或一個類比摇桿軸（`struct remote_message`：4 個 int32 加一個 16 位元 state），這就是多按鍵輸入成為事件序列、而非單次同時按壓的原因。完整工具清單見頂層 `README.md`；本文件涵蓋這六支輸入工具，以及幀精確、走 `PRESS` 通道的 `retroarch_press_sequence`。
 
-## 五支工具
+## 工具
 
 - **`retroarch_input_press(buttons, player)`**——Latching 指定的按鍵；狀態持續到釋放為止。
 - **`retroarch_input_release(buttons, player)`**——釋放指定的按鍵。
 - **`retroarch_input_release_all(player)`**——以單一封包歸零該玩家的**全部**輸入（所有按鍵＋兩支類比摇桿）。實作方式為刻意送出尺寸不符的 datagram：接收端讀到尺寸非恰好 `sizeof(struct remote_message)` 的封包時，會清除該玩家的全部狀態。
 - **`retroarch_input_set_analog(stick, x, y, player)`**——設定單支類比摇桿的位置；以兩個 datagram 送出（先 X 後 Y），落在連續幀。
 - **`retroarch_input_tap(buttons, hold_ms, repeat, player)`**——壓下→維持 `hold_ms` 的 wall-clock 時間→釋放。僅 RUNNING 可用：暫停時幀不會自動流動，因此幀級準確的替代方案是自行組合 press／frame_advance／release。
+- **`retroarch_input_sequence(steps, repeat, player)`**——依序執行多個 tap 步驟：每步壓下→維持 `hold_ms`→釋放，步驟各自可 `repeat`，整段再 `repeat`。語意與 `tap` 相同（wall-clock、僅 RUNNING），適合「上×2、左×2 一組做兩次」這類序列。
+- **`retroarch_press_sequence(steps, repeat, player)`**——幀精確版：每步經 `PRESS` 將按鈕一起按住 `frames` 幀後放開，暫停中亦可執行。走 NCI／內建 MCP 的 `PRESS` 通道（非 Network Gamepad），總幀數須低於用戶端逾時（預設 5s、60fps 約 300 幀）。
 
 ## 能接受的參數
 
@@ -21,6 +23,13 @@
 
 `release_all` 僅接受 `player`。`set_analog` 接受 `stick`（enum `left`／`right`）、`x` 與 `y`（各 -32768..32767：-32768=左/上、0=置中、32767=右/下），以及 `player`。
 
+兩個 `sequence` 共用 `steps` 與 `repeat`：
+
+- `steps`（required）——有序步驟陣列（`minItems: 1`）；每步必填 `buttons`，可帶 `repeat`（逐步重複，預設 1）與各自的長度欄位：`input_sequence` 為 `hold_ms`（預設 100），`press_sequence` 為 `frames`（預設 1）。
+- `repeat`（optional，預設 1）——整段序列的重複次數。所有步驟的按鍵名稱會先一次性解析驗證，任何一步拼錯都在送出任何輸入前失敗。
+
 ## 組合鍵
 
 API 層接受組合鍵——`buttons` 是陣列，且用戶端會先驗證全部名稱再送出任何一個——但 transport 層並非原子地處理它們。每個按鍵是獨立 datagram，接收端每幀最多處理一個，因此多按鍵呼叫會以跨連續幀的事件序列落地，而非單次同時按壓。需要同幀組合時：先暫停，再讓輸入呼叫與 `retroarch_frame_advance` 交替——暫停時送出的 datagram 會在其後那次 advance 的幀上生效，從而精確控制幀級時序。
+
+`retroarch_press_sequence` 是例外：其步驟經 `PRESS` 一次按住，組合鍵在該步驟的 `frames` 幀內同時生效。
