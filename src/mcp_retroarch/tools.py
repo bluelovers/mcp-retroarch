@@ -27,19 +27,12 @@ from typing import Any
 # ──────────────────────────────────────────────────────────────────────────────
 
 SERVER_INSTRUCTIONS = (
-    "RetroArch MCP server with three channels:\n"
-    "• NCI (UDP 127.0.0.1:55355; `network_cmd_enable = true`): status, config, memory, control, savestates. "
-    "Most mutating commands are fire-and-forget UDP (no ack; silently dropped if unreachable)—verify with "
-    "retroarch_get_status, retroarch_read_memory/retroarch_read_ram, or retroarch_screenshot. "
-    "Calls that await a reply: retroarch_ping, retroarch_get_status, retroarch_get_config, retroarch_read_memory, "
-    "retroarch_read_ram, retroarch_write_memory, retroarch_load_state_slot.\n"
-    "• Network Gamepad (UDP 127.0.0.1:55400 + player; `network_remote_enable = true` and "
-    "`network_remote_enable_user_p<N+1> = true`): fire-and-forget input. Two rules: "
+    "RetroArch MCP server:\n"
+    "• Network Gamepad: fire-and-forget input. Two rules: "
     "(1) LATCHING — buttons and analog values persist until released or zeroed; "
     "(2) ONE DATAGRAM PER FRAME — at most one queued message is applied per frame per player "
     "(for frame-accurate scripting, pause and alternate one input call with retroarch_frame_advance).\n"
-    "• Built-in MCP server (HTTP 127.0.0.1:55357; nightly builds; requires `RETROARCH_MCP_TOKEN`—"
-    "missing/invalid token answers HTTP 401): dynamic surface via retroarch_native_list_tools / retroarch_native_call.\n"
+    "Run retroarch_probe at least once before issuing commands — it reports each channel's reachability and, when one is closed, the setting to enable.\n"
     "Memory spaces: `*_memory` uses the libretro core system memory map (preferred); `*_ram` uses the CHEEVOS "
     "(achievements) space (fallback on 'no memory map defined'). Addresses are not interchangeable across APIs or cores.\n"
     "Memory writes disable hardcore mode for the session. Save states bind to the exact ROM and core version."

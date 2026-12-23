@@ -42,10 +42,10 @@ RetroArch channel probe — 3/3 open:
 
 首行為開放通道數摘要（`open` 計數僅含 `ChannelStatus.OPEN`）；通道故障時摘要數字下降，例如 `RetroArch channel probe — 1/3 open:`。gamepad 探測的副作用（會將該 player 已 latch 的輸入歸零）記載於工具描述，不重複出現在回覆內。
 
-通道故障時狀態標籤變化（詳見 `mcp_retroarch/probe.py` 的 `ChannelStatus`）：
+通道故障時狀態標籤變化（詳見 `mcp_retroarch/probe.py` 的 `ChannelStatus`），失敗 detail 會以「錯誤 — 修正指引」形式附帶對應設定：
 
-- `[closed]` — 連線被拒、逾時或無人監聽。
-- `[open_unauthorized]` — HTTP 401：端口開著，僅 bearer token 被拒。
+- `[closed]` — 連線被拒、逾時或無人監聽；detail 附該通道的啟用設定：NCI 為 `network_cmd_enable`、Gamepad 為 `network_remote_enable` + `network_remote_enable_user_p<N+1>`、內建 MCP 為 `mcp_server_enable`。
+- `[open_unauthorized]` — HTTP 401：端口開著，僅 credential 被拒；detail 附 `RETROARCH_MCP_TOKEN` 缺失或不匹配的修正指引。
 - `[open_error]` — 其他非 2xx 狀態碼。
 
 ### retroarch_get_status
