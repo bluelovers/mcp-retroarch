@@ -100,7 +100,7 @@ async def probe_nci(ra: RetroArchClient) -> ChannelProbe:
             channel="NCI UDP",
             target=ra.describe_target(),
             status=ChannelStatus.CLOSED,
-            detail=str(err),
+            detail=f"{err} — enable `network_cmd_enable = true` in RetroArch (Settings → Network)",
         )
     return ChannelProbe(
         channel="NCI UDP",
@@ -118,16 +118,25 @@ async def probe_network_gamepad(pad: RetropadClient, player: int = 0) -> Channel
     protocol-level response.
     """
     target = f"udp {pad.host}:{pad.base_port + player}"
+    remediation = (
+        "enable `network_remote_enable = true` and "
+        f"`network_remote_enable_user_p{player + 1} = true` in RetroArch (Settings → Network)"
+    )
     try:
         reachable = await asyncio.to_thread(_udp_port_reachable, pad.host, pad.base_port + player)
     except OSError as err:
-        return ChannelProbe(channel="Network Gamepad UDP", target=target, status=ChannelStatus.CLOSED, detail=str(err))
+        return ChannelProbe(
+            channel="Network Gamepad UDP",
+            target=target,
+            status=ChannelStatus.CLOSED,
+            detail=f"{err} — {remediation}",
+        )
     if not reachable:
         return ChannelProbe(
             channel="Network Gamepad UDP",
             target=target,
             status=ChannelStatus.CLOSED,
-            detail="the OS reported ICMP port-unreachable — nothing is listening on the receiver port",
+            detail=f"the OS reported ICMP port-unreachable — nothing is listening on the receiver port; {remediation}",
         )
     return ChannelProbe(
         channel="Network Gamepad UDP",
@@ -152,11 +161,15 @@ async def probe_native_mcp(native: NativeMCPClient) -> ChannelProbe:
         # The 401 shape is the documented missing/bogus-token answer: the
         # port is open, only the credential failed — distinct from an
         # unreachable port, so it gets its own status level.
-        status = ChannelStatus.OPEN_UNAUTHORIZED if err.code == 401 else ChannelStatus.OPEN_ERROR
-        detail = str(err)
+        if err.code == 401:
+            status = ChannelStatus.OPEN_UNAUTHORIZED
+            detail = f"{err} — `RETROARCH_MCP_TOKEN` is missing or does not match RetroArch's expected token"
+        else:
+            status = ChannelStatus.OPEN_ERROR
+            detail = str(err)
     except (TimeoutError, OSError) as err:
         status = ChannelStatus.CLOSED
-        detail = str(err)
+        detail = f"{err} — enable the built-in MCP server in RetroArch (`mcp_server_enable = true`; nightly builds only)"
     except ValueError as err:
         # The transport reached the server (a 200 arrived) but the
         # JSON-RPC payload did not match the expected tools/list shape.
