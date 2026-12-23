@@ -14,7 +14,7 @@ from mcp.server.lowlevel import Server
 from mcp_retroarch.client.native_mcp import NativeMCPClient
 from mcp_retroarch.probe import format_probe_report, probe_all
 from mcp_retroarch.client.retroarch import RetroArchClient
-from mcp_retroarch.client.retropad import BUTTON_IDS, RetropadClient
+from mcp_retroarch.client.retropad import RetropadClient
 from mcp_retroarch.shared.capture.image import png_image_content
 from mcp_retroarch.shared.capture.native_call import try_native_call
 from mcp_retroarch.shared.capture.polling import (
@@ -24,6 +24,7 @@ from mcp_retroarch.shared.capture.polling import (
 from mcp_retroarch.shared.config.settings import env_flag, env_int, env_int_or_none
 from mcp_retroarch.shared.protocol.memory import MEMORY_MAX_BYTES, format_memory_hex_bytes
 from mcp_retroarch.shared.protocol.retropad import (
+    BUTTON_IDS,
     PLAYER_INDEX_MAX,
     PLAYER_INDEX_MIN,
     player_index_from,
