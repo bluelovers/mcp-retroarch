@@ -32,6 +32,32 @@ class EmuStatus:
     crc32: str | None = None
 
 
+@dataclass
+class CoreOption:
+    """One row of `CORE_OPTION show`: a running core's option and what it takes.
+
+    `values` only appears when the option was asked for by key, so it stays
+    empty for the listing form.
+    """
+
+    key: str
+    value: str
+    description: str = ""
+    values: tuple[str, ...] = ()
+
+    @classmethod
+    def from_row(cls, row: list[str]) -> "CoreOption | None":
+        """Build from a tab-split reply row; a row without key+value carries no option."""
+        if len(row) < 2:
+            return None
+        return cls(
+            key=row[0],
+            value=row[1],
+            description=row[2] if len(row) > 2 else "",
+            values=tuple(row[3].split("|")) if len(row) > 3 and row[3] else (),
+        )
+
+
 class _RetroArchProtocol(asyncio.DatagramProtocol):
     """asyncio DatagramProtocol that forwards each received datagram to a Future."""
 
@@ -252,6 +278,75 @@ class RetroArchClient:
         if not r.startswith(prefix):
             raise ValueError(f"unexpected GET_CONFIG_PARAM reply: {r}")
         return r[len(prefix):]
+
+    # ── OPTION / CORE_OPTION ───────────────────────────────────────────────
+
+    async def option_show(self, option: str | None = None) -> dict[str, str]:
+        """`OPTION show [option]` — frontend options read where their state lives now,
+        not from the settings behind them. With no name the whole list; with one, that
+        option alone. `GET_OPTION <name>` is the same read under the older name.
+        """
+        command = "OPTION show" if option is None else f"OPTION show {option}"
+        reply = (await self.query(command)).decode()
+        rows = _parse_option_rows(reply, "OPTION")
+        return {row[0]: row[1] for row in rows if len(row) >= 2}
+
+    async def option_set(self, option: str, state: Literal["on", "off"] | float) -> str:
+        """`OPTION set <option> on|off` — puts an option in a state and answers with the
+        state it ended up in; asking for the state it is already in changes nothing.
+        `volume` takes decibels instead of on/off, as a JSON-number-shaped float.
+        """
+        reply = (await self.query(f"OPTION set {option} {state}")).decode()
+        rows = _parse_option_rows(reply, "OPTION")
+        if not rows or len(rows[0]) < 2:
+            raise ValueError(f"unexpected OPTION set reply: {reply.strip()}")
+        return rows[0][1]
+
+    async def core_option_show(self, key: str | None = None) -> dict[str, CoreOption]:
+        """`CORE_OPTION show [key]` — the running core's own options. With no key the
+        list (key, value, description per line); with a key, that option's line plus the
+        values it takes. Needs content running — without it the command answers an error.
+        """
+        command = "CORE_OPTION show" if key is None else f"CORE_OPTION show {key}"
+        reply = (await self.query(command)).decode()
+        rows = _parse_option_rows(reply, "CORE_OPTION")
+        options: dict[str, CoreOption] = {}
+        for row in rows:
+            option = CoreOption.from_row(row)
+            if option is not None:
+                options[option.key] = option
+        return options
+
+    async def core_option_set(self, key: str, value: str) -> CoreOption:
+        """`CORE_OPTION set <key> <value>` — takes one of the values `CORE_OPTION show`
+        lists and answers with the option's line; asking for the value it already has
+        changes nothing. Whether a change applies at once is the core's to say.
+        """
+        reply = (await self.query(f"CORE_OPTION set {key} {value}")).decode()
+        rows = _parse_option_rows(reply, "CORE_OPTION")
+        option = CoreOption.from_row(rows[0]) if rows else None
+        if option is None:
+            raise ValueError(f"unexpected CORE_OPTION set reply: {reply.strip()}")
+        return option
+
+
+def _parse_option_rows(reply: str, command: str) -> list[list[str]]:
+    """Split an `OPTION`/`CORE_OPTION` reply into its tab-separated rows.
+
+    `<command> ERROR <reason>` is a failure the caller should surface as-is; lines
+    without a tab (a bare "none" answer, the command's own echo) carry no row.
+    """
+    error_prefix = f"{command} ERROR"
+    rows: list[list[str]] = []
+    for line in reply.splitlines():
+        line = line.rstrip("\r")
+        if not line.strip():
+            continue
+        if line.startswith(error_prefix):
+            raise RuntimeError(f"{command} failed: {line[len(error_prefix):].strip()}")
+        if "\t" in line:
+            rows.append(line.split("\t"))
+    return rows
 
 
 def _parse_memory_reply(reply: str, expected_cmd: str, expected_len: int) -> bytes:
