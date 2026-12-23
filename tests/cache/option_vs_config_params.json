@@ -4,8 +4,8 @@
     "state_slot": "0",
     "replay_slot": "0",
     "active_replay": "0 0 0",
-    "system": "super_nes",
-    "content": "D:\\Program Files (Game)\\Emulator\\SFC\\snes9x-data\\Roms\\SF1730 魔誡聖戰 Rudra_CHT_v1.4\\Rudra no Hihou (Japan)_Mesen",
+    "system": "game_boy_advance",
+    "content": "D:\\Program Files (Game)\\Emulator\\Roms\\GBA\\真女神转生2[Advance汉化组](v2.0)(简)(64Mb)",
     "savefile_directory": "D:\\Program Files (Game)\\Emulator\\RetroArch-Win64\\saves",
     "savestate_directory": "D:\\Program Files (Game)\\Emulator\\RetroArch-Win64\\states",
     "log_dir": "D:\\Program Files (Game)\\Emulator\\RetroArch-Win64\\logs",
@@ -15,365 +15,121 @@
   "different": {
     "pause": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option pause; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "fast_forward": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option fast_forward; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "slow_motion": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option slow_motion; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "mute": {
       "GET_CONFIG_PARAM": "true",
-      "OPTION": "on",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option mute; CORE_OPTION show lists them"
+      "OPTION": "on"
     },
     "fps": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option fps; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "statistics": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option statistics; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "fullscreen": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option fullscreen; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "shader": {
       "GET_CONFIG_PARAM": "true",
-      "OPTION": "on",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option shader; CORE_OPTION show lists them"
+      "OPTION": "on"
     },
     "video_filter": {
       "GET_CONFIG_PARAM": "true",
-      "OPTION": "on",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option video_filter; CORE_OPTION show lists them"
+      "OPTION": "on"
     },
     "rewind": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option rewind; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "runahead": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option runahead; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "preempt": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option preempt; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "vrr_runloop": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option vrr_runloop; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "turbo_fire": {
       "GET_CONFIG_PARAM": "true",
-      "OPTION": "on",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option turbo_fire; CORE_OPTION show lists them"
+      "OPTION": "on"
     },
     "grab_mouse": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option grab_mouse; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "game_focus": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option game_focus; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "recording": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option recording; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "streaming": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option streaming; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "cheevos_hardcore": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option cheevos_hardcore; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "cheevos_enable": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option cheevos_enable; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "loading": {
       "GET_CONFIG_PARAM": "false",
-      "OPTION": "off",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option loading; CORE_OPTION show lists them"
+      "OPTION": "off"
     },
     "frame_count": {
-      "GET_CONFIG_PARAM": "30424",
-      "OPTION": "30425",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option frame_count; CORE_OPTION show lists them"
+      "GET_CONFIG_PARAM": "17434",
+      "OPTION": "17435"
     }
   },
   "unavailable": {
     "runtime_log_directory": {
       "GET_CONFIG_PARAM": "ValueError: unexpected GET_CONFIG_PARAM reply: GET_CONFIG_PARAM runtime_log_directory",
-      "OPTION": "",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option runtime_log_directory; CORE_OPTION show lists them"
+      "OPTION": ""
     },
     "netplay_nickname": {
       "GET_CONFIG_PARAM": "ValueError: unexpected GET_CONFIG_PARAM reply: GET_CONFIG_PARAM netplay_nickname",
-      "OPTION": "",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option netplay_nickname; CORE_OPTION show lists them"
-    },
-    "snes9x_region": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_region; OPTION show lists them",
-      "CORE_OPTION": "auto"
-    },
-    "snes9x_aspect": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_aspect; OPTION show lists them",
-      "CORE_OPTION": "4:3"
-    },
-    "snes9x_overscan": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_overscan; OPTION show lists them",
-      "CORE_OPTION": "enabled"
-    },
-    "snes9x_mode7_hires": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_mode7_hires; OPTION show lists them",
-      "CORE_OPTION": "disabled"
-    },
-    "snes9x_mode7_hires_bilinear": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_mode7_hires_bilinear; OPTION show lists them",
-      "CORE_OPTION": "disabled"
-    },
-    "snes9x_hires_blend": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_hires_blend; OPTION show lists them",
-      "CORE_OPTION": "disabled"
-    },
-    "snes9x_blargg": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_blargg; OPTION show lists them",
-      "CORE_OPTION": "disabled"
-    },
-    "snes9x_audio_interpolation": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_audio_interpolation; OPTION show lists them",
-      "CORE_OPTION": "gaussian"
-    },
-    "snes9x_up_down_allowed": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_up_down_allowed; OPTION show lists them",
-      "CORE_OPTION": "disabled"
-    },
-    "snes9x_overclock_superfx": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_overclock_superfx; OPTION show lists them",
-      "CORE_OPTION": "100%"
-    },
-    "snes9x_superfx_timing": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_superfx_timing; OPTION show lists them",
-      "CORE_OPTION": "compat"
-    },
-    "snes9x_overclock_cycles": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_overclock_cycles; OPTION show lists them",
-      "CORE_OPTION": "disabled"
-    },
-    "snes9x_reduce_sprite_flicker": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_reduce_sprite_flicker; OPTION show lists them",
-      "CORE_OPTION": "disabled"
-    },
-    "snes9x_randomize_memory": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_randomize_memory; OPTION show lists them",
-      "CORE_OPTION": "disabled"
-    },
-    "snes9x_block_invalid_vram_access": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_block_invalid_vram_access; OPTION show lists them",
-      "CORE_OPTION": "enabled"
-    },
-    "snes9x_echo_buffer_hack": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_echo_buffer_hack; OPTION show lists them",
-      "CORE_OPTION": "disabled"
-    },
-    "snes9x_show_lightgun_settings": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_show_lightgun_settings; OPTION show lists them",
-      "CORE_OPTION": "disabled"
-    },
-    "snes9x_lightgun_mode": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_lightgun_mode; OPTION show lists them",
-      "CORE_OPTION": "Lightgun"
-    },
-    "snes9x_superscope_reverse_buttons": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_superscope_reverse_buttons; OPTION show lists them",
-      "CORE_OPTION": "disabled"
-    },
-    "snes9x_superscope_crosshair": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_superscope_crosshair; OPTION show lists them",
-      "CORE_OPTION": "2"
-    },
-    "snes9x_superscope_color": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_superscope_color; OPTION show lists them",
-      "CORE_OPTION": "White"
-    },
-    "snes9x_justifier1_crosshair": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_justifier1_crosshair; OPTION show lists them",
-      "CORE_OPTION": "4"
-    },
-    "snes9x_justifier1_color": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_justifier1_color; OPTION show lists them",
-      "CORE_OPTION": "Blue"
-    },
-    "snes9x_justifier2_crosshair": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_justifier2_crosshair; OPTION show lists them",
-      "CORE_OPTION": "4"
-    },
-    "snes9x_justifier2_color": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_justifier2_color; OPTION show lists them",
-      "CORE_OPTION": "Pink"
-    },
-    "snes9x_rifle_crosshair": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_rifle_crosshair; OPTION show lists them",
-      "CORE_OPTION": "2"
-    },
-    "snes9x_rifle_color": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_rifle_color; OPTION show lists them",
-      "CORE_OPTION": "White"
-    },
-    "snes9x_msu1_enhanced_audio": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_msu1_enhanced_audio; OPTION show lists them",
-      "CORE_OPTION": "enabled"
-    },
-    "snes9x_show_advanced_av_settings": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_show_advanced_av_settings; OPTION show lists them",
-      "CORE_OPTION": "disabled"
-    },
-    "snes9x_layer_1": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_layer_1; OPTION show lists them",
-      "CORE_OPTION": "enabled"
-    },
-    "snes9x_layer_2": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_layer_2; OPTION show lists them",
-      "CORE_OPTION": "enabled"
-    },
-    "snes9x_layer_3": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_layer_3; OPTION show lists them",
-      "CORE_OPTION": "enabled"
-    },
-    "snes9x_layer_4": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_layer_4; OPTION show lists them",
-      "CORE_OPTION": "enabled"
-    },
-    "snes9x_layer_5": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_layer_5; OPTION show lists them",
-      "CORE_OPTION": "enabled"
-    },
-    "snes9x_gfx_transp": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_gfx_transp; OPTION show lists them",
-      "CORE_OPTION": "enabled"
-    },
-    "snes9x_sndchan_volume_1": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_sndchan_volume_1; OPTION show lists them",
-      "CORE_OPTION": "100"
-    },
-    "snes9x_sndchan_volume_2": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_sndchan_volume_2; OPTION show lists them",
-      "CORE_OPTION": "100"
-    },
-    "snes9x_sndchan_volume_3": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_sndchan_volume_3; OPTION show lists them",
-      "CORE_OPTION": "100"
-    },
-    "snes9x_sndchan_volume_4": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_sndchan_volume_4; OPTION show lists them",
-      "CORE_OPTION": "100"
-    },
-    "snes9x_sndchan_volume_5": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_sndchan_volume_5; OPTION show lists them",
-      "CORE_OPTION": "100"
-    },
-    "snes9x_sndchan_volume_6": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_sndchan_volume_6; OPTION show lists them",
-      "CORE_OPTION": "100"
-    },
-    "snes9x_sndchan_volume_7": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_sndchan_volume_7; OPTION show lists them",
-      "CORE_OPTION": "100"
-    },
-    "snes9x_sndchan_volume_8": {
-      "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option snes9x_sndchan_volume_8; OPTION show lists them",
-      "CORE_OPTION": "100"
+      "OPTION": ""
     },
     "mcp_server_enable": {
       "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option mcp_server_enable; OPTION show lists them",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option mcp_server_enable; CORE_OPTION show lists them"
+      "OPTION": "RuntimeError: OPTION failed: no such option mcp_server_enable; OPTION show lists them"
     },
     "network_cmd_enable": {
       "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option network_cmd_enable; OPTION show lists them",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option network_cmd_enable; CORE_OPTION show lists them"
+      "OPTION": "RuntimeError: OPTION failed: no such option network_cmd_enable; OPTION show lists them"
     },
     "network_remote_enable": {
       "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option network_remote_enable; OPTION show lists them",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option network_remote_enable; CORE_OPTION show lists them"
+      "OPTION": "RuntimeError: OPTION failed: no such option network_remote_enable; OPTION show lists them"
     },
     "pause_nonactive": {
       "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option pause_nonactive; OPTION show lists them",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option pause_nonactive; CORE_OPTION show lists them"
+      "OPTION": "RuntimeError: OPTION failed: no such option pause_nonactive; OPTION show lists them"
     },
     "pause_on_disconnect": {
       "GET_CONFIG_PARAM": "RuntimeError: GET_CONFIG_PARAM unsupported",
-      "OPTION": "RuntimeError: OPTION failed: no such option pause_on_disconnect; OPTION show lists them",
-      "CORE_OPTION": "RuntimeError: CORE_OPTION failed: no such core option pause_on_disconnect; CORE_OPTION show lists them"
+      "OPTION": "RuntimeError: OPTION failed: no such option pause_on_disconnect; OPTION show lists them"
     }
   }
 }

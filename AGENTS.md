@@ -23,6 +23,16 @@
 
 `dump_native_mcp_tools.py` 需 RetroArch (nightly) 在線且啟用內建 MCP 伺服器（`mcp_server_enable = true`），bearer token 由 `.env` 的 `RETROARCH_MCP_TOKEN` 提供；host／port 可用 `RETROARCH_NATIVE_MCP_HOST`／`RETROARCH_NATIVE_MCP_PORT` 覆寫。另兩支腳本為純靜態輸出，不產生任何連線。
 
+# 術語 (Terminology)
+
+- **CORE（libretro core）**：由 `LOAD_CONTENT`／`CORE start` 載入的執行核心，**載入遊戲時會一併載入**；`CORE load` 與錯誤訊息 `CORE_OPTION ERROR no core is running: LOAD_CONTENT or CORE start starts one` 中的 core 皆指它。**不是**一般語意的「核心／core」，也與 `mcp_server_enable` 等啟動期設定無關。
+- **core option**：執行中 core 自帶的選項，以 `CORE_OPTION show`／`CORE_OPTION set` 讀寫，鍵帶 core prefix（如 `snes9x_region`）；只有 core 在跑時才讀得到。
+- **core prefix**：同一 core 所有 option key 共享的命名空間前綴（最長共同前綴切回 `_` 邊界，如 `snes9x_`、`mgba_`）；`tests/cache/core_options.json` 以此作上級分組，切換 core 是新增分組而非覆蓋。
+- **前端選項 (frontend option)**：`OPTION show`／`OPTION set` 讀寫的 RetroArch 自身開關（`pause`、`mute`、`volume`…），布林值形如 `on`/`off`。
+- **設定鍵 (config key)**：`GET_CONFIG_PARAM` 讀取的 retroarch.cfg 鍵；不支援的鍵回 `unsupported`（拒絕而非值），空值鍵的回應缺少尾隨空白、由 client 解析器抛出 `ValueError`。
+
+`OPTION` 清單鍵、`GET_CONFIG_PARAM` 可讀鍵與 `CORE_OPTION` 清單鍵是三個不同範圍，交集很小；兩路比較結果記錄於 `tests/cache/option_vs_config_params.json`。
+
 # 執行器腳本 (Runner Scripts)
 
 ## run-tests-by-auto.bat

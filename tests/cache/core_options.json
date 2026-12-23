@@ -1,626 +1,878 @@
 {
-  "options": {
-    "snes9x_region": {
-      "value": "auto",
-      "description": "Console Region (Reload Core)",
-      "values": [
-        "auto",
-        "ntsc",
-        "pal"
-      ]
-    },
-    "snes9x_aspect": {
-      "value": "4:3",
-      "description": "Preferred Aspect Ratio",
-      "values": [
-        "4:3",
-        "4:3 scaled",
-        "uncorrected",
-        "auto",
-        "ntsc",
-        "pal"
-      ]
-    },
-    "snes9x_overscan": {
-      "value": "enabled",
-      "description": "Crop Overscan",
-      "values": [
-        "enabled",
-        "12_pixels",
-        "16_pixels",
-        "auto",
-        "disabled"
-      ]
-    },
-    "snes9x_mode7_hires": {
-      "value": "disabled",
-      "description": "HD Mode 7 Scale",
-      "values": [
-        "disabled",
-        "2x",
-        "4x",
-        "2x_hv",
-        "4x_hv"
-      ]
-    },
-    "snes9x_mode7_hires_bilinear": {
-      "value": "disabled",
-      "description": "HD Mode 7 Filtering",
-      "values": [
-        "disabled",
-        "stable",
-        "smooth"
-      ]
-    },
-    "snes9x_hires_blend": {
-      "value": "disabled",
-      "description": "Hi-Res Blending",
-      "values": [
-        "disabled",
-        "merge",
-        "blur"
-      ]
-    },
-    "snes9x_blargg": {
-      "value": "disabled",
-      "description": "Blargg NTSC Filter",
-      "values": [
-        "disabled",
-        "monochrome",
-        "rf",
-        "composite",
-        "s-video",
-        "rgb"
-      ]
-    },
-    "snes9x_audio_interpolation": {
-      "value": "gaussian",
-      "description": "Audio Interpolation",
-      "values": [
-        "gaussian",
-        "cubic",
-        "sinc",
-        "none",
-        "linear"
-      ]
-    },
-    "snes9x_up_down_allowed": {
-      "value": "disabled",
-      "description": "Allow Opposing Directions",
-      "values": [
-        "disabled",
-        "enabled"
-      ]
-    },
-    "snes9x_overclock_superfx": {
-      "value": "100%",
-      "description": "SuperFX Overclocking",
-      "values": [
-        "50%",
-        "60%",
-        "70%",
-        "80%",
-        "90%",
-        "100%",
-        "150%",
-        "200%",
-        "250%",
-        "300%",
-        "350%",
-        "400%",
-        "450%",
-        "500%"
-      ]
-    },
-    "snes9x_superfx_timing": {
-      "value": "compat",
-      "description": "SuperFX Timing Model (Experimental)",
-      "values": [
-        "compat",
-        "hardware"
-      ]
-    },
-    "snes9x_overclock_cycles": {
-      "value": "disabled",
-      "description": "Reduce Slowdown (Hack, Unsafe)",
-      "values": [
-        "disabled",
-        "light",
-        "compatible",
-        "max"
-      ]
-    },
-    "snes9x_reduce_sprite_flicker": {
-      "value": "disabled",
-      "description": "Reduce Flickering (Hack, Unsafe)",
-      "values": [
-        "disabled",
-        "enabled"
-      ]
-    },
-    "snes9x_randomize_memory": {
-      "value": "disabled",
-      "description": "Randomize Memory (Unsafe)",
-      "values": [
-        "disabled",
-        "enabled"
-      ]
-    },
-    "snes9x_block_invalid_vram_access": {
-      "value": "enabled",
-      "description": "Block Invalid VRAM Access",
-      "values": [
-        "enabled",
-        "disabled"
-      ]
-    },
-    "snes9x_echo_buffer_hack": {
-      "value": "disabled",
-      "description": "Echo Buffer Hack (Unsafe, only enable for old addmusic hacks)",
-      "values": [
-        "disabled",
-        "enabled"
-      ]
-    },
-    "snes9x_show_lightgun_settings": {
-      "value": "disabled",
-      "description": "Show Light Gun Settings",
-      "values": [
-        "enabled",
-        "disabled"
-      ]
-    },
-    "snes9x_lightgun_mode": {
-      "value": "Lightgun",
-      "description": "Light Gun Mode",
-      "values": [
-        "Lightgun",
-        "Touchscreen"
-      ]
-    },
-    "snes9x_superscope_reverse_buttons": {
-      "value": "disabled",
-      "description": "Super Scope Reverse Trigger Buttons",
-      "values": [
-        "disabled",
-        "enabled"
-      ]
-    },
-    "snes9x_superscope_crosshair": {
-      "value": "2",
-      "description": "Super Scope Crosshair",
-      "values": [
-        "0",
-        "1",
-        "2",
-        "3",
-        "4",
-        "5",
-        "6",
-        "7",
-        "8",
-        "9",
-        "10",
-        "11",
-        "12",
-        "13",
-        "14",
-        "15",
-        "16"
-      ]
-    },
-    "snes9x_superscope_color": {
-      "value": "White",
-      "description": "Super Scope Color",
-      "values": [
-        "White",
-        "White (blend)",
-        "Red",
-        "Red (blend)",
-        "Orange",
-        "Orange (blend)",
-        "Yellow",
-        "Yellow (blend)",
-        "Green",
-        "Green (blend)",
-        "Cyan",
-        "Cyan (blend)",
-        "Sky",
-        "Sky (blend)",
-        "Blue",
-        "Blue (blend)",
-        "Violet",
-        "Violet (blend)",
-        "Pink",
-        "Pink (blend)",
-        "Purple",
-        "Purple (blend)",
-        "Black",
-        "Black (blend)",
-        "25% Grey",
-        "25% Grey (blend)",
-        "50% Grey",
-        "50% Grey (blend)",
-        "75% Grey",
-        "75% Grey (blend)"
-      ]
-    },
-    "snes9x_justifier1_crosshair": {
-      "value": "4",
-      "description": "Justifier 1 Crosshair",
-      "values": [
-        "0",
-        "1",
-        "2",
-        "3",
-        "4",
-        "5",
-        "6",
-        "7",
-        "8",
-        "9",
-        "10",
-        "11",
-        "12",
-        "13",
-        "14",
-        "15",
-        "16"
-      ]
-    },
-    "snes9x_justifier1_color": {
-      "value": "Blue",
-      "description": "Justifier 1 Color",
-      "values": [
-        "Blue",
-        "Blue (blend)",
-        "Violet",
-        "Violet (blend)",
-        "Pink",
-        "Pink (blend)",
-        "Purple",
-        "Purple (blend)",
-        "Black",
-        "Black (blend)",
-        "25% Grey",
-        "25% Grey (blend)",
-        "50% Grey",
-        "50% Grey (blend)",
-        "75% Grey",
-        "75% Grey (blend)",
-        "White",
-        "White (blend)",
-        "Red",
-        "Red (blend)",
-        "Orange",
-        "Orange (blend)",
-        "Yellow",
-        "Yellow (blend)",
-        "Green",
-        "Green (blend)",
-        "Cyan",
-        "Cyan (blend)",
-        "Sky",
-        "Sky (blend)"
-      ]
-    },
-    "snes9x_justifier2_crosshair": {
-      "value": "4",
-      "description": "Justifier 2 Crosshair",
-      "values": [
-        "0",
-        "1",
-        "2",
-        "3",
-        "4",
-        "5",
-        "6",
-        "7",
-        "8",
-        "9",
-        "10",
-        "11",
-        "12",
-        "13",
-        "14",
-        "15",
-        "16"
-      ]
-    },
-    "snes9x_justifier2_color": {
-      "value": "Pink",
-      "description": "Justifier 2 Color",
-      "values": [
-        "Pink",
-        "Pink (blend)",
-        "Purple",
-        "Purple (blend)",
-        "Black",
-        "Black (blend)",
-        "25% Grey",
-        "25% Grey (blend)",
-        "50% Grey",
-        "50% Grey (blend)",
-        "75% Grey",
-        "75% Grey (blend)",
-        "White",
-        "White (blend)",
-        "Red",
-        "Red (blend)",
-        "Orange",
-        "Orange (blend)",
-        "Yellow",
-        "Yellow (blend)",
-        "Green",
-        "Green (blend)",
-        "Cyan",
-        "Cyan (blend)",
-        "Sky",
-        "Sky (blend)",
-        "Blue",
-        "Blue (blend)",
-        "Violet",
-        "Violet (blend)"
-      ]
-    },
-    "snes9x_rifle_crosshair": {
-      "value": "2",
-      "description": "M.A.C.S. Rifle Crosshair",
-      "values": [
-        "0",
-        "1",
-        "2",
-        "3",
-        "4",
-        "5",
-        "6",
-        "7",
-        "8",
-        "9",
-        "10",
-        "11",
-        "12",
-        "13",
-        "14",
-        "15",
-        "16"
-      ]
-    },
-    "snes9x_rifle_color": {
-      "value": "White",
-      "description": "M.A.C.S. Rifle Color",
-      "values": [
-        "White",
-        "White (blend)",
-        "Red",
-        "Red (blend)",
-        "Orange",
-        "Orange (blend)",
-        "Yellow",
-        "Yellow (blend)",
-        "Green",
-        "Green (blend)",
-        "Cyan",
-        "Cyan (blend)",
-        "Sky",
-        "Sky (blend)",
-        "Blue",
-        "Blue (blend)",
-        "Violet",
-        "Violet (blend)",
-        "Pink",
-        "Pink (blend)",
-        "Purple",
-        "Purple (blend)",
-        "Black",
-        "Black (blend)",
-        "25% Grey",
-        "25% Grey (blend)",
-        "50% Grey",
-        "50% Grey (blend)",
-        "75% Grey",
-        "75% Grey (blend)"
-      ]
-    },
-    "snes9x_msu1_enhanced_audio": {
-      "value": "enabled",
-      "description": "MSU-1 Enhanced Audio",
-      "values": [
-        "enabled",
-        "disabled"
-      ]
-    },
-    "snes9x_show_advanced_av_settings": {
-      "value": "disabled",
-      "description": "Show Advanced Audio/Video Settings",
-      "values": [
-        "enabled",
-        "disabled"
-      ]
-    },
-    "snes9x_layer_1": {
-      "value": "enabled",
-      "description": "Show Layer 1",
-      "values": [
-        "enabled",
-        "disabled"
-      ]
-    },
-    "snes9x_layer_2": {
-      "value": "enabled",
-      "description": "Show Layer 2",
-      "values": [
-        "enabled",
-        "disabled"
-      ]
-    },
-    "snes9x_layer_3": {
-      "value": "enabled",
-      "description": "Show Layer 3",
-      "values": [
-        "enabled",
-        "disabled"
-      ]
-    },
-    "snes9x_layer_4": {
-      "value": "enabled",
-      "description": "Show Layer 4",
-      "values": [
-        "enabled",
-        "disabled"
-      ]
-    },
-    "snes9x_layer_5": {
-      "value": "enabled",
-      "description": "Show Sprite Layer",
-      "values": [
-        "enabled",
-        "disabled"
-      ]
-    },
-    "snes9x_gfx_transp": {
-      "value": "enabled",
-      "description": "Enable Transparency Effects",
-      "values": [
-        "enabled",
-        "disabled"
-      ]
-    },
-    "snes9x_sndchan_volume_1": {
-      "value": "100",
-      "description": "Volume % for Sound Channel 1",
-      "values": [
-        "0",
-        "10",
-        "20",
-        "30",
-        "40",
-        "50",
-        "60",
-        "70",
-        "80",
-        "90",
-        "100"
-      ]
-    },
-    "snes9x_sndchan_volume_2": {
-      "value": "100",
-      "description": "Volume % for Sound Channel 2",
-      "values": [
-        "0",
-        "10",
-        "20",
-        "30",
-        "40",
-        "50",
-        "60",
-        "70",
-        "80",
-        "90",
-        "100"
-      ]
-    },
-    "snes9x_sndchan_volume_3": {
-      "value": "100",
-      "description": "Volume % for Sound Channel 3",
-      "values": [
-        "0",
-        "10",
-        "20",
-        "30",
-        "40",
-        "50",
-        "60",
-        "70",
-        "80",
-        "90",
-        "100"
-      ]
-    },
-    "snes9x_sndchan_volume_4": {
-      "value": "100",
-      "description": "Volume % for Sound Channel 4",
-      "values": [
-        "0",
-        "10",
-        "20",
-        "30",
-        "40",
-        "50",
-        "60",
-        "70",
-        "80",
-        "90",
-        "100"
-      ]
-    },
-    "snes9x_sndchan_volume_5": {
-      "value": "100",
-      "description": "Volume % for Sound Channel 5",
-      "values": [
-        "0",
-        "10",
-        "20",
-        "30",
-        "40",
-        "50",
-        "60",
-        "70",
-        "80",
-        "90",
-        "100"
-      ]
-    },
-    "snes9x_sndchan_volume_6": {
-      "value": "100",
-      "description": "Volume % for Sound Channel 6",
-      "values": [
-        "0",
-        "10",
-        "20",
-        "30",
-        "40",
-        "50",
-        "60",
-        "70",
-        "80",
-        "90",
-        "100"
-      ]
-    },
-    "snes9x_sndchan_volume_7": {
-      "value": "100",
-      "description": "Volume % for Sound Channel 7",
-      "values": [
-        "0",
-        "10",
-        "20",
-        "30",
-        "40",
-        "50",
-        "60",
-        "70",
-        "80",
-        "90",
-        "100"
-      ]
-    },
-    "snes9x_sndchan_volume_8": {
-      "value": "100",
-      "description": "Volume % for Sound Channel 8",
-      "values": [
-        "0",
-        "10",
-        "20",
-        "30",
-        "40",
-        "50",
-        "60",
-        "70",
-        "80",
-        "90",
-        "100"
-      ]
+  "mgba_": {
+    "options": {
+      "mgba_allow_opposing_directions": {
+        "description": "允許反向操作",
+        "value": "no",
+        "values": [
+          "no",
+          "yes"
+        ]
+      },
+      "mgba_audio_low_pass_filter": {
+        "description": "音訊過濾器",
+        "value": "disabled",
+        "values": [
+          "disabled",
+          "enabled"
+        ]
+      },
+      "mgba_audio_low_pass_range": {
+        "description": "Audio Filter Level",
+        "value": "60",
+        "values": [
+          "5",
+          "10",
+          "15",
+          "20",
+          "25",
+          "30",
+          "35",
+          "40",
+          "45",
+          "50",
+          "55",
+          "60",
+          "65",
+          "70",
+          "75",
+          "80",
+          "85",
+          "90",
+          "95"
+        ]
+      },
+      "mgba_color_correction": {
+        "description": "Color Correction",
+        "value": "Auto",
+        "values": [
+          "OFF",
+          "GBA",
+          "GBC",
+          "Auto"
+        ]
+      },
+      "mgba_force_gbp": {
+        "description": "Game Boy Player Rumble (Restart)",
+        "value": "OFF",
+        "values": [
+          "OFF",
+          "ON"
+        ]
+      },
+      "mgba_frameskip": {
+        "description": "跳幀",
+        "value": "disabled",
+        "values": [
+          "disabled",
+          "auto",
+          "auto_threshold",
+          "fixed_interval"
+        ]
+      },
+      "mgba_frameskip_interval": {
+        "description": "Frameskip Interval",
+        "value": "0",
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10"
+        ]
+      },
+      "mgba_frameskip_threshold": {
+        "description": "跳幀上限 (%)",
+        "value": "33",
+        "values": [
+          "15",
+          "18",
+          "21",
+          "24",
+          "27",
+          "30",
+          "33",
+          "36",
+          "39",
+          "42",
+          "45",
+          "48",
+          "51",
+          "54",
+          "57",
+          "60"
+        ]
+      },
+      "mgba_gb_colors": {
+        "description": "Default Game Boy Palette",
+        "value": "Grayscale",
+        "values": [
+          "Grayscale",
+          "DMG Green",
+          "GB Pocket",
+          "GB Light",
+          "GBC Brown ↑",
+          "GBC Red ↑A",
+          "GBC Dark Brown ↑B",
+          "GBC Pale Yellow ↓",
+          "GBC Orange ↓A",
+          "GBC Yellow ↓B",
+          "GBC Blue ←",
+          "GBC Dark Blue ←A",
+          "GBC Gray ←B",
+          "GBC Green →",
+          "GBC Dark Green →A",
+          "GBC Reverse →B",
+          "SGB 1-A",
+          "SGB 1-B",
+          "SGB 1-C",
+          "SGB 1-D",
+          "SGB 1-E",
+          "SGB 1-F",
+          "SGB 1-G",
+          "SGB 1-H",
+          "SGB 2-A",
+          "SGB 2-B",
+          "SGB 2-C",
+          "SGB 2-D",
+          "SGB 2-E",
+          "SGB 2-F",
+          "SGB 2-G",
+          "SGB 2-H",
+          "SGB 3-A",
+          "SGB 3-B",
+          "SGB 3-C",
+          "SGB 3-D",
+          "SGB 3-E",
+          "SGB 3-F",
+          "SGB 3-G",
+          "SGB 3-H",
+          "SGB 4-A",
+          "SGB 4-B",
+          "SGB 4-C",
+          "SGB 4-D",
+          "SGB 4-E",
+          "SGB 4-F",
+          "SGB 4-G",
+          "SGB 4-H"
+        ]
+      },
+      "mgba_gb_colors_preset": {
+        "description": "Hardware Preset Game Boy Palettes (Restart)",
+        "value": "0",
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "mgba_gb_model": {
+        "description": "Game Boy Model (Restart)",
+        "value": "Autodetect",
+        "values": [
+          "Autodetect",
+          "Game Boy",
+          "Super Game Boy",
+          "Game Boy Color",
+          "Super Game Boy Color",
+          "Game Boy Advance"
+        ]
+      },
+      "mgba_idle_optimization": {
+        "description": "Idle Loop Removal",
+        "value": "Remove Known",
+        "values": [
+          "Remove Known",
+          "Detect and Remove",
+          "Don't Remove"
+        ]
+      },
+      "mgba_interframe_blending": {
+        "description": "Interframe Blending",
+        "value": "OFF",
+        "values": [
+          "OFF",
+          "mix",
+          "mix_smart",
+          "lcd_ghosting",
+          "lcd_ghosting_fast"
+        ]
+      },
+      "mgba_sgb_borders": {
+        "description": "Use Super Game Boy Borders (Restart)",
+        "value": "ON",
+        "values": [
+          "ON",
+          "OFF"
+        ]
+      },
+      "mgba_skip_bios": {
+        "description": "Skip BIOS Intro (Restart)",
+        "value": "OFF",
+        "values": [
+          "OFF",
+          "ON"
+        ]
+      },
+      "mgba_solar_sensor_level": {
+        "description": "Solar Sensor Level",
+        "value": "0",
+        "values": [
+          "sensor",
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10"
+        ]
+      },
+      "mgba_use_bios": {
+        "description": "Use BIOS File if Found (Restart)",
+        "value": "ON",
+        "values": [
+          "ON",
+          "OFF"
+        ]
+      }
+    }
+  },
+  "snes9x_": {
+    "options": {
+      "snes9x_aspect": {
+        "description": "Preferred Aspect Ratio",
+        "value": "4:3",
+        "values": [
+          "4:3",
+          "4:3 scaled",
+          "uncorrected",
+          "auto",
+          "ntsc",
+          "pal"
+        ]
+      },
+      "snes9x_audio_interpolation": {
+        "description": "Audio Interpolation",
+        "value": "gaussian",
+        "values": [
+          "gaussian",
+          "cubic",
+          "sinc",
+          "none",
+          "linear"
+        ]
+      },
+      "snes9x_blargg": {
+        "description": "Blargg NTSC Filter",
+        "value": "disabled",
+        "values": [
+          "disabled",
+          "monochrome",
+          "rf",
+          "composite",
+          "s-video",
+          "rgb"
+        ]
+      },
+      "snes9x_block_invalid_vram_access": {
+        "description": "Block Invalid VRAM Access",
+        "value": "enabled",
+        "values": [
+          "enabled",
+          "disabled"
+        ]
+      },
+      "snes9x_echo_buffer_hack": {
+        "description": "Echo Buffer Hack (Unsafe, only enable for old addmusic hacks)",
+        "value": "disabled",
+        "values": [
+          "disabled",
+          "enabled"
+        ]
+      },
+      "snes9x_gfx_transp": {
+        "description": "Enable Transparency Effects",
+        "value": "enabled",
+        "values": [
+          "enabled",
+          "disabled"
+        ]
+      },
+      "snes9x_hires_blend": {
+        "description": "Hi-Res Blending",
+        "value": "disabled",
+        "values": [
+          "disabled",
+          "merge",
+          "blur"
+        ]
+      },
+      "snes9x_justifier1_color": {
+        "description": "Justifier 1 Color",
+        "value": "Blue",
+        "values": [
+          "Blue",
+          "Blue (blend)",
+          "Violet",
+          "Violet (blend)",
+          "Pink",
+          "Pink (blend)",
+          "Purple",
+          "Purple (blend)",
+          "Black",
+          "Black (blend)",
+          "25% Grey",
+          "25% Grey (blend)",
+          "50% Grey",
+          "50% Grey (blend)",
+          "75% Grey",
+          "75% Grey (blend)",
+          "White",
+          "White (blend)",
+          "Red",
+          "Red (blend)",
+          "Orange",
+          "Orange (blend)",
+          "Yellow",
+          "Yellow (blend)",
+          "Green",
+          "Green (blend)",
+          "Cyan",
+          "Cyan (blend)",
+          "Sky",
+          "Sky (blend)"
+        ]
+      },
+      "snes9x_justifier1_crosshair": {
+        "description": "Justifier 1 Crosshair",
+        "value": "4",
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16"
+        ]
+      },
+      "snes9x_justifier2_color": {
+        "description": "Justifier 2 Color",
+        "value": "Pink",
+        "values": [
+          "Pink",
+          "Pink (blend)",
+          "Purple",
+          "Purple (blend)",
+          "Black",
+          "Black (blend)",
+          "25% Grey",
+          "25% Grey (blend)",
+          "50% Grey",
+          "50% Grey (blend)",
+          "75% Grey",
+          "75% Grey (blend)",
+          "White",
+          "White (blend)",
+          "Red",
+          "Red (blend)",
+          "Orange",
+          "Orange (blend)",
+          "Yellow",
+          "Yellow (blend)",
+          "Green",
+          "Green (blend)",
+          "Cyan",
+          "Cyan (blend)",
+          "Sky",
+          "Sky (blend)",
+          "Blue",
+          "Blue (blend)",
+          "Violet",
+          "Violet (blend)"
+        ]
+      },
+      "snes9x_justifier2_crosshair": {
+        "description": "Justifier 2 Crosshair",
+        "value": "4",
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16"
+        ]
+      },
+      "snes9x_layer_1": {
+        "description": "Show Layer 1",
+        "value": "enabled",
+        "values": [
+          "enabled",
+          "disabled"
+        ]
+      },
+      "snes9x_layer_2": {
+        "description": "Show Layer 2",
+        "value": "enabled",
+        "values": [
+          "enabled",
+          "disabled"
+        ]
+      },
+      "snes9x_layer_3": {
+        "description": "Show Layer 3",
+        "value": "enabled",
+        "values": [
+          "enabled",
+          "disabled"
+        ]
+      },
+      "snes9x_layer_4": {
+        "description": "Show Layer 4",
+        "value": "enabled",
+        "values": [
+          "enabled",
+          "disabled"
+        ]
+      },
+      "snes9x_layer_5": {
+        "description": "Show Sprite Layer",
+        "value": "enabled",
+        "values": [
+          "enabled",
+          "disabled"
+        ]
+      },
+      "snes9x_lightgun_mode": {
+        "description": "Light Gun Mode",
+        "value": "Lightgun",
+        "values": [
+          "Lightgun",
+          "Touchscreen"
+        ]
+      },
+      "snes9x_mode7_hires": {
+        "description": "HD Mode 7 Scale",
+        "value": "disabled",
+        "values": [
+          "disabled",
+          "2x",
+          "4x",
+          "2x_hv",
+          "4x_hv"
+        ]
+      },
+      "snes9x_mode7_hires_bilinear": {
+        "description": "HD Mode 7 Filtering",
+        "value": "disabled",
+        "values": [
+          "disabled",
+          "stable",
+          "smooth"
+        ]
+      },
+      "snes9x_msu1_enhanced_audio": {
+        "description": "MSU-1 Enhanced Audio",
+        "value": "enabled",
+        "values": [
+          "enabled",
+          "disabled"
+        ]
+      },
+      "snes9x_overclock_cycles": {
+        "description": "Reduce Slowdown (Hack, Unsafe)",
+        "value": "disabled",
+        "values": [
+          "disabled",
+          "light",
+          "compatible",
+          "max"
+        ]
+      },
+      "snes9x_overclock_superfx": {
+        "description": "SuperFX Overclocking",
+        "value": "100%",
+        "values": [
+          "50%",
+          "60%",
+          "70%",
+          "80%",
+          "90%",
+          "100%",
+          "150%",
+          "200%",
+          "250%",
+          "300%",
+          "350%",
+          "400%",
+          "450%",
+          "500%"
+        ]
+      },
+      "snes9x_overscan": {
+        "description": "Crop Overscan",
+        "value": "enabled",
+        "values": [
+          "enabled",
+          "12_pixels",
+          "16_pixels",
+          "auto",
+          "disabled"
+        ]
+      },
+      "snes9x_randomize_memory": {
+        "description": "Randomize Memory (Unsafe)",
+        "value": "disabled",
+        "values": [
+          "disabled",
+          "enabled"
+        ]
+      },
+      "snes9x_reduce_sprite_flicker": {
+        "description": "Reduce Flickering (Hack, Unsafe)",
+        "value": "disabled",
+        "values": [
+          "disabled",
+          "enabled"
+        ]
+      },
+      "snes9x_region": {
+        "description": "Console Region (Reload Core)",
+        "value": "auto",
+        "values": [
+          "auto",
+          "ntsc",
+          "pal"
+        ]
+      },
+      "snes9x_rifle_color": {
+        "description": "M.A.C.S. Rifle Color",
+        "value": "White",
+        "values": [
+          "White",
+          "White (blend)",
+          "Red",
+          "Red (blend)",
+          "Orange",
+          "Orange (blend)",
+          "Yellow",
+          "Yellow (blend)",
+          "Green",
+          "Green (blend)",
+          "Cyan",
+          "Cyan (blend)",
+          "Sky",
+          "Sky (blend)",
+          "Blue",
+          "Blue (blend)",
+          "Violet",
+          "Violet (blend)",
+          "Pink",
+          "Pink (blend)",
+          "Purple",
+          "Purple (blend)",
+          "Black",
+          "Black (blend)",
+          "25% Grey",
+          "25% Grey (blend)",
+          "50% Grey",
+          "50% Grey (blend)",
+          "75% Grey",
+          "75% Grey (blend)"
+        ]
+      },
+      "snes9x_rifle_crosshair": {
+        "description": "M.A.C.S. Rifle Crosshair",
+        "value": "2",
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16"
+        ]
+      },
+      "snes9x_show_advanced_av_settings": {
+        "description": "Show Advanced Audio/Video Settings",
+        "value": "disabled",
+        "values": [
+          "enabled",
+          "disabled"
+        ]
+      },
+      "snes9x_show_lightgun_settings": {
+        "description": "Show Light Gun Settings",
+        "value": "disabled",
+        "values": [
+          "enabled",
+          "disabled"
+        ]
+      },
+      "snes9x_sndchan_volume_1": {
+        "description": "Volume % for Sound Channel 1",
+        "value": "100",
+        "values": [
+          "0",
+          "10",
+          "20",
+          "30",
+          "40",
+          "50",
+          "60",
+          "70",
+          "80",
+          "90",
+          "100"
+        ]
+      },
+      "snes9x_sndchan_volume_2": {
+        "description": "Volume % for Sound Channel 2",
+        "value": "100",
+        "values": [
+          "0",
+          "10",
+          "20",
+          "30",
+          "40",
+          "50",
+          "60",
+          "70",
+          "80",
+          "90",
+          "100"
+        ]
+      },
+      "snes9x_sndchan_volume_3": {
+        "description": "Volume % for Sound Channel 3",
+        "value": "100",
+        "values": [
+          "0",
+          "10",
+          "20",
+          "30",
+          "40",
+          "50",
+          "60",
+          "70",
+          "80",
+          "90",
+          "100"
+        ]
+      },
+      "snes9x_sndchan_volume_4": {
+        "description": "Volume % for Sound Channel 4",
+        "value": "100",
+        "values": [
+          "0",
+          "10",
+          "20",
+          "30",
+          "40",
+          "50",
+          "60",
+          "70",
+          "80",
+          "90",
+          "100"
+        ]
+      },
+      "snes9x_sndchan_volume_5": {
+        "description": "Volume % for Sound Channel 5",
+        "value": "100",
+        "values": [
+          "0",
+          "10",
+          "20",
+          "30",
+          "40",
+          "50",
+          "60",
+          "70",
+          "80",
+          "90",
+          "100"
+        ]
+      },
+      "snes9x_sndchan_volume_6": {
+        "description": "Volume % for Sound Channel 6",
+        "value": "100",
+        "values": [
+          "0",
+          "10",
+          "20",
+          "30",
+          "40",
+          "50",
+          "60",
+          "70",
+          "80",
+          "90",
+          "100"
+        ]
+      },
+      "snes9x_sndchan_volume_7": {
+        "description": "Volume % for Sound Channel 7",
+        "value": "100",
+        "values": [
+          "0",
+          "10",
+          "20",
+          "30",
+          "40",
+          "50",
+          "60",
+          "70",
+          "80",
+          "90",
+          "100"
+        ]
+      },
+      "snes9x_sndchan_volume_8": {
+        "description": "Volume % for Sound Channel 8",
+        "value": "100",
+        "values": [
+          "0",
+          "10",
+          "20",
+          "30",
+          "40",
+          "50",
+          "60",
+          "70",
+          "80",
+          "90",
+          "100"
+        ]
+      },
+      "snes9x_superfx_timing": {
+        "description": "SuperFX Timing Model (Experimental)",
+        "value": "compat",
+        "values": [
+          "compat",
+          "hardware"
+        ]
+      },
+      "snes9x_superscope_color": {
+        "description": "Super Scope Color",
+        "value": "White",
+        "values": [
+          "White",
+          "White (blend)",
+          "Red",
+          "Red (blend)",
+          "Orange",
+          "Orange (blend)",
+          "Yellow",
+          "Yellow (blend)",
+          "Green",
+          "Green (blend)",
+          "Cyan",
+          "Cyan (blend)",
+          "Sky",
+          "Sky (blend)",
+          "Blue",
+          "Blue (blend)",
+          "Violet",
+          "Violet (blend)",
+          "Pink",
+          "Pink (blend)",
+          "Purple",
+          "Purple (blend)",
+          "Black",
+          "Black (blend)",
+          "25% Grey",
+          "25% Grey (blend)",
+          "50% Grey",
+          "50% Grey (blend)",
+          "75% Grey",
+          "75% Grey (blend)"
+        ]
+      },
+      "snes9x_superscope_crosshair": {
+        "description": "Super Scope Crosshair",
+        "value": "2",
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15",
+          "16"
+        ]
+      },
+      "snes9x_superscope_reverse_buttons": {
+        "description": "Super Scope Reverse Trigger Buttons",
+        "value": "disabled",
+        "values": [
+          "disabled",
+          "enabled"
+        ]
+      },
+      "snes9x_up_down_allowed": {
+        "description": "Allow Opposing Directions",
+        "value": "disabled",
+        "values": [
+          "disabled",
+          "enabled"
+        ]
+      }
     }
   }
 }

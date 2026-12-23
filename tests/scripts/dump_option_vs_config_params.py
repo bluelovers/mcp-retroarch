@@ -1,30 +1,35 @@
-# Compare NCI's three config-read interfaces into tests/cache/.
+# Compare NCI's two config-read interfaces into tests/cache/.
 #
-# OPTION show, GET_CONFIG_PARAM and CORE_OPTION show overlap in coverage but
-# answer with different value shapes (on/off vs true/false) and fail differently
-# (OPTION ERROR <reason>, a ValueError from the client's reply parser, an
-# `unsupported` refusal, or no core running). Every key OPTION lists, every key
-# CORE_OPTION lists, and the five startup-time retroarch.cfg keys neither
-# exposes is read through all three paths. The outcome lands in three groups:
-# identical values, differing values, and keys fewer than two paths could read
-# — where a single reader leaves nothing to compare, its value is recorded
-# beside the other paths' failure text. Time-varying keys (frame_count,
-# loading, active_replay) can land in "different" simply because the reads
-# happen at different moments.
+# OPTION show and GET_CONFIG_PARAM overlap in coverage but answer with
+# different value shapes (on/off vs true/false) and fail differently
+# (OPTION ERROR <reason>, a ValueError from the client's parser, or an
+# `unsupported` refusal). Every key OPTION lists plus the five startup-time
+# retroarch.cfg keys neither exposes is read through both paths. The outcome
+# lands in three groups: identical values, differing values, and keys fewer
+# than two paths could read — where a single reader leaves nothing to
+# compare, its value is recorded beside the other path's failure text.
+# Time-varying keys (frame_count, loading, active_replay) can land in
+# "different" simply because the reads happen at different moments.
 #
-# The running core's options additionally get their own cache
-# (core_options.json): each option's value, description and the values it
-# takes — the comparison only carries a single value per path.
+# The running core's options are not compared here: they live in their own
+# cache (core_options.json), one group per core prefix — the namespace the
+# option keys share, `snes9x_` for snes9x — holding each option's value,
+# description and the values it takes. A run merges its group into what is
+# already there, so switching to another core adds a group instead of
+# clearing the last one.
 
 import asyncio
 import json
 from pathlib import Path
-from typing import Awaitable, Callable
+from typing import Awaitable, Callable, Iterable
 
 from mcp_retroarch.client.retroarch import CoreOption, RetroArchClient
 
 CACHE_PATH = Path(__file__).resolve().parents[1] / "cache" / "option_vs_config_params.json"
 CORE_CACHE_PATH = Path(__file__).resolve().parents[1] / "cache" / "core_options.json"
+
+# prefix -> {"options": {key -> {value, description, values}}}
+CoreGroups = dict[str, dict[str, dict[str, dict[str, object]]]]
 
 # Startup-time retroarch.cfg keys outside OPTION's list, probed anyway so
 # the cache records their failure shape alongside the OPTION-listed keys.
@@ -35,6 +40,55 @@ EXTRA_KEYS = (
     "pause_nonactive",
     "pause_on_disconnect",
 )
+
+
+def core_prefix(keys: Iterable[str]) -> str:
+    """Namespace the core's option keys share, cut back to a `_` boundary.
+
+    `snes9x_region` and `snes9x_layer_1` share `snes9x_`; stopping at the last
+    underscore keeps a common prefix that overruns the namespace — or one with
+    no underscore at all — from grouping unrelated keys.
+    """
+    key_list = list(keys)
+    if not key_list:
+        return ""
+    common = key_list[0]
+    for key in key_list[1:]:
+        while common and not key.startswith(common):
+            common = common[:-1]
+        if not common:
+            return ""
+    cut = common.rfind("_")
+    return common[: cut + 1] if cut >= 0 else ""
+
+
+def load_core_groups() -> CoreGroups:
+    """Per-prefix groups already in the cache, so a run adds to them instead of replacing them.
+
+    The earlier flat `{"options": ...}` layout is folded under the prefix its
+    keys share: every prefix ends in `_`, so a top-level `options` can only be
+    that older layout, and its options belong to whichever core wrote them.
+    """
+    if not CORE_CACHE_PATH.exists():
+        return {}
+    try:
+        data = json.loads(CORE_CACHE_PATH.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {}
+    groups: CoreGroups = {name: group for name, group in data.items() if name != "options"}
+    flat = data.get("options")
+    if isinstance(flat, dict) and flat:
+        group = groups.setdefault(core_prefix(flat), {"options": {}})
+        group["options"] = {**flat, **group["options"]}
+    return groups
+
+
+def serialize_core_options(options: dict[str, CoreOption]) -> dict[str, dict[str, object]]:
+    """Shape one core's options for the cache: value, description and allowed values."""
+    return {
+        key: {"value": option.value, "description": option.description, "values": list(option.values)}
+        for key, option in options.items()
+    }
 
 
 async def read_config(ra: RetroArchClient, key: str) -> str:
@@ -56,18 +110,9 @@ async def read_option(ra: RetroArchClient, key: str) -> str:
     return values[key]
 
 
-async def read_core_option(ra: RetroArchClient, key: str) -> str:
-    """One `CORE_OPTION show <key>` read — only reachable while content runs."""
-    options = await ra.core_option_show(key)
-    if key not in options:
-        raise KeyError(f"{key} not listed by CORE_OPTION show")
-    return options[key].value
-
-
 READERS: tuple[tuple[str, Callable[[RetroArchClient, str], Awaitable[str]]], ...] = (
     ("GET_CONFIG_PARAM", read_config),
     ("OPTION", read_option),
-    ("CORE_OPTION", read_core_option),
 )
 
 
@@ -88,9 +133,8 @@ async def dump_option_vs_config_params() -> None:
         core_options: dict[str, CoreOption] = {}
         for key in core_listing:
             core_options[key] = (await ra.core_option_show(key)).get(key) or core_listing[key]
-        core_keys = list(core_options)
 
-        keys = list(dict.fromkeys([*option_keys, *core_keys, *EXTRA_KEYS]))
+        keys = list(dict.fromkeys([*option_keys, *EXTRA_KEYS]))
 
         same: dict[str, str] = {}
         different: dict[str, dict[str, str]] = {}
@@ -125,18 +169,18 @@ async def dump_option_vs_config_params() -> None:
     )
     print(f"wrote {len(same)} same, {len(different)} different, {len(unavailable)} unavailable to {CACHE_PATH}")
 
-    core_payload: dict[str, object] = {
-        "options": {
-            key: {"value": option.value, "description": option.description, "values": list(option.values)}
-            for key, option in core_options.items()
-        }
-    }
-    if core_error is not None:
-        # An empty listing alone would read as "this core has no options";
-        # the reason keeps "no core running" distinguishable.
-        core_payload["error"] = core_error
-    CORE_CACHE_PATH.write_text(json.dumps(core_payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"wrote {len(core_options)} core options to {CORE_CACHE_PATH}")
+    if core_error is not None or not core_options:
+        print(f"{core_error or 'CORE_OPTION listed no options'} — left {CORE_CACHE_PATH} untouched")
+    else:
+        groups = load_core_groups()
+        groups[core_prefix(core_options)] = {"options": serialize_core_options(core_options)}
+        # The fresh read covers every option the running core lists, so its own
+        # group is current; the merge is what keeps other cores' groups intact.
+        CORE_CACHE_PATH.write_text(
+            json.dumps(groups, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        print(f"merged {len(core_options)} options under {core_prefix(core_options)!r} into {CORE_CACHE_PATH} ({len(groups)} core group(s))")
 
 
 if __name__ == "__main__":
