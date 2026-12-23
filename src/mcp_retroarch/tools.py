@@ -89,7 +89,9 @@ _FRAME_SIZE_SCHEMA: dict[str, Any] = {
     "maximum": 640,
     "description": (
         "The longest side of the captured frame screenshot in pixels; "
-        f"default: {_INPUT_FRAME_SIZE_ENV} or 320)"
+        f"(default: {_INPUT_FRAME_SIZE_ENV} or 320)"
+        "Set 640 when the on-screen text has to be read — any smaller and the characters "
+        "come out too small to recognize, so the reading goes wrong."
     ),
 }
 
