@@ -10,6 +10,10 @@
 - **原生 MCP (native/built-in MCP)**：RetroArch **內建**的 MCP 伺服器（nightly，`network/mcp_server.c`），HTTP `127.0.0.1:55357/mcp` + bearer token（`RETROARCH_MCP_TOKEN`）；client 為 `native_mcp.py`，文件 `docs/mcp-server.md`（快取於 `tests/cache/docs/mcp-server.md`）。與 NCI 是同一份 RetroArch 狀態的兩個窗口。
 - **專案 MCP (project MCP / mcp-retroarch)**：**本專案**對外提供的 MCP 伺服器（`python -m mcp_retroarch`，stdio transport），`register_tools` 將其 tool 轉譯到各後端 client：NCI（`RetroArchClient`）、原生 MCP（`NativeMCPClient`）、retropad（`RetropadClient`）。供 AI caller 連線的是它，不是原生 MCP。
 
+# 文件撰寫原則 (Documentation Principles)
+
+- **不寫非必要內容**——文件（含本檔）不得承載可由產物、列舉或程式碼自行推得的量化事實（計數、總數、「幾個範圍／幾支腳本」等）：此類數字隨內容更新即失效，迫使文件跟著改動。僅在確實需要（協定固定值、契約上限等）時才寫，並與來源保持一致。
+
 # 執行器腳本 (Runner Scripts)
 
 ## run-tests-by-auto.bat
