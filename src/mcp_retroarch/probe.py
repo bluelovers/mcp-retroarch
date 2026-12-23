@@ -106,7 +106,7 @@ async def probe_nci(ra: RetroArchClient) -> ChannelProbe:
         channel="NCI UDP",
         target=ra.describe_target(),
         status=ChannelStatus.OPEN,
-        detail=f"VERSION query answered: RetroArch {version}",
+        detail=f"VERSION: RetroArch {version}",
     )
 
 
@@ -133,11 +133,7 @@ async def probe_network_gamepad(pad: RetropadClient, player: int = 0) -> Channel
         channel="Network Gamepad UDP",
         target=target,
         status=ChannelStatus.OPEN,
-        detail=(
-            "no ICMP port-unreachable within the probe timeout — the port accepted the datagram "
-            "(the probe sends a deliberately undersized one, so the receiver zeroes the player's "
-            "input state; a no-op when nothing is latched)"
-        ),
+        detail="the port accepted the probe datagram",
     )
 
 
@@ -151,7 +147,7 @@ async def probe_native_mcp(native: NativeMCPClient) -> ChannelProbe:
     try:
         await native.list_tools()
         status = ChannelStatus.OPEN
-        detail = "HTTP 200 — the built-in MCP server is reachable and the bearer token was accepted"
+        detail = "HTTP 200 — bearer token accepted"
     except NativeMCPHTTPError as err:
         # The 401 shape is the documented missing/bogus-token answer: the
         # port is open, only the credential failed — distinct from an
@@ -192,6 +188,9 @@ async def probe_all(
 
 
 def format_probe_report(probes: list[ChannelProbe]) -> str:
-    """Render probe verdicts as the tool's text reply."""
+    """Render probe verdicts as the tool's text reply: the open-channel count
+    leads so the caller reads the overall verdict at a glance, then one
+    labelled entry per channel with its detail on an indented line."""
+    open_count = sum(1 for p in probes if p.status is ChannelStatus.OPEN)
     lines = [f"  [{p.status.value}] {p.channel} — {p.target}\n      {p.detail}" for p in probes]
-    return "RetroArch channel probe:\n" + "\n".join(lines)
+    return f"RetroArch channel probe — {open_count}/{len(probes)} open:\n" + "\n".join(lines)

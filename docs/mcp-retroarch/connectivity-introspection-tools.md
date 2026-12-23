@@ -31,14 +31,16 @@ OK — RetroArch 1.21.0
 `player=0`、三通道全通時：
 
 ```text
-RetroArch channel probe:
+RetroArch channel probe — 3/3 open:
   [open] NCI UDP — udp 127.0.0.1:55355
-      VERSION query answered: RetroArch 1.21.0
+      VERSION: RetroArch 1.21.0
   [open] Network Gamepad UDP — udp 127.0.0.1:55400
-      no ICMP port-unreachable within the probe timeout — the port accepted the datagram (the probe sends a deliberately undersized one, so the receiver zeroes the player's input state; a no-op when nothing is latched)
+      the port accepted the probe datagram
   [open] Built-in MCP HTTP — http 127.0.0.1:55357
-      HTTP 200 — the built-in MCP server is reachable and the bearer token was accepted
+      HTTP 200 — bearer token accepted
 ```
+
+首行為開放通道數摘要（`open` 計數僅含 `ChannelStatus.OPEN`）；通道故障時摘要數字下降，例如 `RetroArch channel probe — 1/3 open:`。gamepad 探測的副作用（會將該 player 已 latch 的輸入歸零）記載於工具描述，不重複出現在回覆內。
 
 通道故障時狀態標籤變化（詳見 `mcp_retroarch/probe.py` 的 `ChannelStatus`）：
 

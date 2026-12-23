@@ -97,7 +97,10 @@ TOOLS: list[types.Tool] = [
     ),
     types.Tool(
         name="retroarch_probe",
-        description="Check reachability of the NCI, Network Gamepad, and built-in MCP channels.",
+        description=(
+            "Check reachability of the NCI, Network Gamepad, and built-in MCP channels. "
+            "The gamepad probe zeroes that player's latched input (a no-op when nothing is latched)."
+        ),
         inputSchema={
             "type": "object",
             "properties": {
