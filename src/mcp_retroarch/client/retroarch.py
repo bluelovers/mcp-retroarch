@@ -34,6 +34,12 @@ from mcp_retroarch.shared.protocol.memory import (
     validate_memory_read_length,
     validate_memory_write_size,
 )
+from mcp_retroarch.shared.protocol.menu import (
+    MenuAction,
+    MenuEntry,
+    MenuNavigationMixin,
+    MenuView,
+)
 from mcp_retroarch.shared.protocol.options import parse_option_values
 
 
@@ -71,10 +77,6 @@ class CoreOption:
         )
 
 
-# The MENU action set — shared with the built-in MCP client's `menu()`.
-MenuAction = Literal["show", "open", "close", "select", "up", "down", "left", "right", "a", "b", "type"]
-
-
 @dataclass
 class InputHeld:
     """One `INPUT` row: what a player's controller holds right now.
@@ -86,38 +88,6 @@ class InputHeld:
     player: str
     buttons: tuple[str, ...]
     axes: tuple[str, ...]
-
-
-@dataclass
-class MenuEntry:
-    """One `MENU` row: an entry's index, label and value — `...` opens a list,
-    `checked` is the current choice, empty when the entry is a plain action."""
-
-    index: str
-    label: str
-    value: str = ""
-
-
-@dataclass
-class MenuView:
-    """What `MENU` answers after an action: where the menu stands and what it shows.
-
-    A closed menu is `closed` with nothing else set; a menu waiting on text
-    carries `keyboard`, one waiting on a confirmation carries `message`.
-    `more`/`next` page a cut-short list — they come from the MCP tool's
-    structuredContent; the line reply just stops at its last entry.
-    """
-
-    closed: bool = False
-    title: str = ""
-    path: str | None = None
-    entries: tuple[MenuEntry, ...] = ()
-    selected: int | None = None
-    count: int | None = None
-    keyboard: str | None = None
-    message: str | None = None
-    more: bool = False
-    next: int | None = None
 
 
 class _RetroArchProtocol(asyncio.DatagramProtocol):
@@ -150,7 +120,7 @@ class _RetroArchProtocol(asyncio.DatagramProtocol):
             fut.set_exception(exc or ConnectionResetError("UDP transport closed"))
 
 
-class RetroArchClient:
+class RetroArchClient(MenuNavigationMixin):
     """Async UDP client for RetroArch's Network Control Interface (NCI)."""
 
     def __init__(
